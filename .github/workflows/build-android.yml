@@ -1,21 +1,31 @@
 name: Compiler Android
 on:
   workflow_dispatch:
+    inputs:
+      publier:
+        description: 'Publier une GitHub Release signée (secrets de signature requis)'
+        type: boolean
+        default: false
   push:
+    tags: ['android-v*']
     branches: [main]
     paths:
       - 'mobile/www/**'
       - 'mobile/android-native/**'
       - 'mobile/package*.json'
       - 'mobile/capacitor.config.json'
+      - 'mobile/android-version.json'
       - 'mobile/scripts/copy-powerpoint.cjs'
       - 'mobile/scripts/prepare-android.cjs'
+      - 'mobile/scripts/android-gradle.cjs'
       - 'mobile/test-ide-link*.cjs'
+      - 'mobile/test-android-release.cjs'
       - '.github/workflows/build-android.yml'
 permissions:
   contents: read
 jobs:
   android:
+    name: APK de vérification (debug)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -36,7 +46,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - run: npm ci
-      - run: node test-ide-link.cjs && node test-ide-link-remembered.cjs
+      - run: node test-ide-link.cjs && node test-ide-link-remembered.cjs && node test-android-release.cjs
       - run: node scripts/prepare-android.cjs
       - name: Compiler APK de vérification
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
@@ -45,3 +55,122 @@ jobs:
           name: FranceStudent-Android-debug
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  release:
+    name: Release Android signée
+    if: startsWith(github.ref, 'refs/tags/android-v') || (github.event_name == 'workflow_dispatch' && inputs.publier)
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - run: npm ci
+      - name: Version et tag
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NAME=$(node -p "require('./android-version.json').versionName")
+          CODE=$(node -p "require('./android-version.json').versionCode")
+          TAG="android-v$NAME"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+            echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à mobile/android-version.json ($TAG)."; exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::La release $TAG existe déjà. Incrémenter versionName et versionCode dans mobile/android-version.json."; exit 1
+          fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Tests
+        run: npm test
+      - name: Vérifier les secrets de signature
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KEYSTORE" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$STORE_PASSWORD" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
+          [ -n "$KEY_PASSWORD" ] || missing="$missing ANDROID_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Secrets de signature manquants :$missing. Aucune release non signée n'est publiée."; exit 1
+          fi
+      - name: Installer la clé temporairement
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/francestudent-release.jks"
+      - run: node scripts/prepare-android.cjs
+      - name: Compiler APK Release signé
+        env:
+          FS_ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/francestudent-release.jks
+          FS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FS_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          FS_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - name: Supprimer la clé
+        if: always()
+        run: rm -f "$RUNNER_TEMP/francestudent-release.jks"
+      - name: Vérifier l'APK, sa signature et sa version
+        id: apk
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          if [ ! -f "$APK" ]; then echo "::error::APK Release signé introuvable (APK non signé refusé)."; ls -la android/app/build/outputs/apk/release || true; exit 1; fi
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          "$BT/apksigner" verify --verbose --print-certs "$APK"
+          BADGING=$("$BT/aapt2" dump badging "$APK")
+          echo "$BADGING" | head -n 1
+          echo "$BADGING" | grep -q "package: name='org.francestudent.chat'" || { echo "::error::Identifiant d'application inattendu."; exit 1; }
+          echo "$BADGING" | grep -q "versionCode='${{ steps.version.outputs.code }}'" || { echo "::error::versionCode inattendu."; exit 1; }
+          echo "$BADGING" | grep -q "versionName='${{ steps.version.outputs.name }}'" || { echo "::error::versionName inattendu."; exit 1; }
+          if echo "$BADGING" | grep -q "application-debuggable"; then echo "::error::L'APK est débogable : ce n'est pas un build Release."; exit 1; fi
+          OUT="$RUNNER_TEMP/FranceStudent-Android.apk"
+          cp "$APK" "$OUT"
+          (cd "$RUNNER_TEMP" && sha256sum FranceStudent-Android.apk > FranceStudent-Android.apk.sha256)
+          echo "sha256=$(cut -d' ' -f1 "$RUNNER_TEMP/FranceStudent-Android.apk.sha256")" >> "$GITHUB_OUTPUT"
+      - name: Publier la GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          NAME: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
+          SHA256: ${{ steps.apk.outputs.sha256 }}
+        run: |
+          {
+            echo "## FranceStudent Android $NAME (build $CODE)"
+            echo
+            cat android-release-notes.md
+            echo
+            echo "**SHA-256 de FranceStudent-Android.apk :** \`$SHA256\`"
+            echo
+            echo "Construit depuis le commit $GITHUB_SHA."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" \
+            "$RUNNER_TEMP/FranceStudent-Android.apk" \
+            "$RUNNER_TEMP/FranceStudent-Android.apk.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "FranceStudent Android $NAME" \
+            --notes-file "$RUNNER_TEMP/notes.md"

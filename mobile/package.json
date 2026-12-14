@@ -5,6 +5,7 @@
   "description": "Application Android et iPhone FranceStudent (Capacitor)",
   "scripts": {
     "vendor:powerpoint": "node scripts/copy-powerpoint.cjs",
+    "test": "node scripts/run-tests.cjs",
     "sync": "node scripts/prepare-android.cjs",
     "open": "cap open android",
     "apk": "node scripts/prepare-android.cjs && cd android && gradlew assembleDebug",

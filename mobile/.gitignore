@@ -9,4 +9,6 @@ ios/DerivedData/
 *.ipa
 *.p12
 *.mobileprovision
+*.jks
+*.keystore
 .DS_Store
