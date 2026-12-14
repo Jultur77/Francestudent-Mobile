@@ -15,11 +15,8 @@ on:
       - 'mobile/package*.json'
       - 'mobile/capacitor.config.json'
       - 'mobile/android-version.json'
-      - 'mobile/scripts/copy-powerpoint.cjs'
-      - 'mobile/scripts/prepare-android.cjs'
-      - 'mobile/scripts/android-gradle.cjs'
-      - 'mobile/test-ide-link*.cjs'
-      - 'mobile/test-android-release.cjs'
+      - 'mobile/scripts/**'
+      - 'mobile/test-*.cjs'
       - '.github/workflows/build-android.yml'
 permissions:
   contents: read
@@ -47,6 +44,9 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - run: npm ci
       - run: node test-ide-link.cjs && node test-ide-link-remembered.cjs && node test-android-release.cjs
+      - name: Tous les tests (informatif, bloquant uniquement pour la release)
+        continue-on-error: true
+        run: npm test
       - run: node scripts/prepare-android.cjs
       - name: Compiler APK de vérification
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
@@ -121,7 +121,7 @@ jobs:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           umask 077
-          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/francestudent-release.jks"
+          printf '%s' "$KEYSTORE" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/francestudent-release.jks"
       - run: node scripts/prepare-android.cjs
       - name: Compiler APK Release signé
         env:
