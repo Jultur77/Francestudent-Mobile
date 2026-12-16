@@ -67,13 +67,55 @@ function quizHtml(quiz) {
       : '<button type="button" class="quiz-reveal">Voir la réponse</button>';
     return `<div class="quiz-q" data-i="${i}"><div class="quiz-qtext"><b>${i + 1}.</b> ${renderInline(q.q)}</div>${body}<div class="quiz-feedback" hidden></div></div>`;
   }).join('');
-  return `<div class="quiz-block" data-quiz="${escapeHtml(JSON.stringify(quiz))}"><div class="quiz-head"><span class="quiz-title">${escapeHtml(quiz.title)}</span><span class="quiz-score">0 / ${quiz.questions.length}</span></div>${items}<div class="quiz-result" hidden></div></div>`;
+  return `<div class="quiz-block" data-quiz="${escapeHtml(JSON.stringify(quiz))}"><div class="quiz-head"><span class="quiz-title">${escapeHtml(quiz.title)}</span><span class="quiz-score">0 / ${quiz.questions.length}</span></div><div class="quiz-progress"><span style="width:0%"></span></div>${items}<div class="quiz-result" hidden></div></div>`;
 }
 
-function cardsHtml(data) {
-  const cards = data.cards.filter(c => c && c.q && c.a);
-  const items = cards.map((c, i) => `<button type="button" class="flashcard"><span class="fc-num">Carte ${i + 1}</span><span class="fc-q">${renderInline(String(c.q))}</span><span class="fc-a">${renderInline(String(c.a))}</span><span class="fc-hint">Toucher pour retourner</span></button>`).join('');
-  return `<div class="cards-block"><div class="quiz-head"><span class="quiz-title">${escapeHtml(data.title || 'Cartes mémoire')}</span><span class="quiz-score">${cards.length} cartes</span></div><div class="cards-grid">${items}</div></div>`;
+// Cartes mémoire en paquet : une carte à la fois, retournement 3D,
+// « Je sais » / « À revoir », progression et bilan final.
+function cardsHtml(data, order) {
+  const all = data.cards.filter(c => c && c.q && c.a).map(c => ({ q: String(c.q), a: String(c.a) }));
+  const cards = order ? order.map(i => all[i]).filter(Boolean) : all;
+  const deck = { title: data.title || 'Cartes mémoire', cards };
+  return `<div class="cards-block" data-deck="${escapeHtml(JSON.stringify(deck))}" data-index="0" data-known="[]">`
+    + `<div class="quiz-head"><span class="quiz-title">${escapeHtml(deck.title)}</span><span class="quiz-score">Carte 1 / ${cards.length}</span></div>`
+    + `<div class="quiz-progress"><span style="width:0%"></span></div>`
+    + `<div class="fc-stage"><button type="button" class="flashcard" aria-label="Retourner la carte"><span class="fc-inner">`
+    + `<span class="fc-face fc-front"><span class="fc-num">Question</span><span class="fc-q">${renderInline(cards[0].q)}</span><span class="fc-hint">Toucher pour retourner</span></span>`
+    + `<span class="fc-face fc-back"><span class="fc-num">Réponse</span><span class="fc-a">${renderInline(cards[0].a)}</span></span>`
+    + `</span></button></div>`
+    + `<div class="fc-actions" hidden><button type="button" class="fc-review">À revoir</button><button type="button" class="fc-know">Je sais ✓</button></div>`
+    + `<div class="fc-result" hidden></div></div>`;
+}
+
+function renderDeckCard(block) {
+  const deck = JSON.parse(block.dataset.deck);
+  const index = Number(block.dataset.index) || 0;
+  const known = JSON.parse(block.dataset.known || '[]');
+  const stage = block.querySelector('.fc-stage');
+  const actions = block.querySelector('.fc-actions');
+  const result = block.querySelector('.fc-result');
+  block.querySelector('.quiz-progress span').style.width = Math.round(index * 100 / deck.cards.length) + '%';
+  if (index >= deck.cards.length) {
+    stage.innerHTML = '';
+    actions.hidden = true;
+    block.querySelector('.quiz-score').textContent = known.length + ' / ' + deck.cards.length + ' sues';
+    const pct = Math.round(known.length * 100 / deck.cards.length);
+    const note = pct >= 80 ? 'Excellent, tu maîtrises !' : pct >= 50 ? 'Bon début, encore un tour sur celles à revoir.' : 'Reprends le paquet tranquillement, ça va rentrer.';
+    result.innerHTML = `<div class="quiz-final"><b>${known.length} / ${deck.cards.length} cartes sues (${pct} %)</b><span>${note}</span></div>`
+      + `<div class="fc-result-actions"><button type="button" class="fc-restart">Recommencer</button>`
+      + (known.length < deck.cards.length ? '<button type="button" class="fc-restart-review">Revoir seulement les ratées</button>' : '')
+      + '<button type="button" class="fc-shuffle">Mélanger</button></div>';
+    result.hidden = false;
+    return;
+  }
+  result.hidden = true;
+  const card = deck.cards[index];
+  block.querySelector('.quiz-score').textContent = 'Carte ' + (index + 1) + ' / ' + deck.cards.length;
+  stage.innerHTML = `<button type="button" class="flashcard" aria-label="Retourner la carte"><span class="fc-inner">`
+    + `<span class="fc-face fc-front"><span class="fc-num">Question</span><span class="fc-q">${renderInline(card.q)}</span><span class="fc-hint">Toucher pour retourner</span></span>`
+    + `<span class="fc-face fc-back"><span class="fc-num">Réponse</span><span class="fc-a">${renderInline(card.a)}</span></span>`
+    + `</span></button>`;
+  actions.hidden = true;
 }
 
 // Retourne le HTML interactif, un indicateur de chargement (bloc encore ouvert) ou '' (bloc de code classique).
@@ -97,6 +139,8 @@ function updateQuizScore(block, quiz) {
   done.forEach(el => { if (el.dataset.ok === '1') good++; });
   const total = quiz.questions.length;
   block.querySelector('.quiz-score').textContent = good + ' / ' + total;
+  const bar = block.querySelector('.quiz-progress span');
+  if (bar) bar.style.width = Math.round(done.length * 100 / total) + '%';
   if (done.length < total) return;
   const pct = Math.round(good * 100 / total);
   const note = pct >= 80 ? 'Excellent travail !' : pct >= 50 ? 'Pas mal, continue à réviser.' : 'Relis ton cours et réessaie.';
@@ -108,9 +152,38 @@ function updateQuizScore(block, quiz) {
 
 // Gère les clics sur les quiz et cartes ; renvoie true si le clic a été traité.
 function handleQuizClick(event) {
-  const card = event.target.closest('.flashcard');
-  if (card) {
-    card.classList.toggle('flipped');
+  const deckBlock = event.target.closest('.cards-block');
+  if (deckBlock) {
+    const deck = JSON.parse(deckBlock.dataset.deck);
+    const index = Number(deckBlock.dataset.index) || 0;
+    const known = JSON.parse(deckBlock.dataset.known || '[]');
+    if (event.target.closest('.flashcard')) {
+      const card = deckBlock.querySelector('.flashcard');
+      card.classList.toggle('flipped');
+      deckBlock.querySelector('.fc-actions').hidden = !card.classList.contains('flipped');
+      return true;
+    }
+    if (event.target.closest('.fc-know') || event.target.closest('.fc-review')) {
+      if (event.target.closest('.fc-know') && !known.includes(index)) known.push(index);
+      deckBlock.dataset.known = JSON.stringify(known);
+      deckBlock.dataset.index = String(index + 1);
+      renderDeckCard(deckBlock);
+      return true;
+    }
+    if (event.target.closest('.fc-restart')) {
+      deckBlock.outerHTML = cardsHtml(deck);
+      return true;
+    }
+    if (event.target.closest('.fc-restart-review')) {
+      const missed = deck.cards.map((c, i) => i).filter(i => !known.includes(i));
+      deckBlock.outerHTML = cardsHtml(deck, missed);
+      return true;
+    }
+    if (event.target.closest('.fc-shuffle')) {
+      const order = deck.cards.map((c, i) => i).sort(() => Math.random() - 0.5);
+      deckBlock.outerHTML = cardsHtml(deck, order);
+      return true;
+    }
     return true;
   }
   const block = event.target.closest('.quiz-block');
@@ -118,7 +191,8 @@ function handleQuizClick(event) {
   let quiz;
   try { quiz = JSON.parse(block.dataset.quiz); } catch (e) { return true; }
   if (event.target.closest('.quiz-retry')) {
-    block.outerHTML = quizHtml(quiz);
+    const shuffled = { title: quiz.title, questions: [...quiz.questions].sort(() => Math.random() - 0.5) };
+    block.outerHTML = quizHtml(shuffled);
     return true;
   }
   const qEl = event.target.closest('.quiz-q');

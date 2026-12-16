@@ -77,7 +77,7 @@ function renderComposerTools() {
 const STUDY_MODES = {
   fiches: {
     label: "Fiches",
-    instruction: "Mode étudiant — FICHES DE RÉVISION. À partir du cours, du texte ou du document fourni ci-dessous, rédige des fiches de révision claires en français : pour chaque notion, un titre, une définition courte, les points clés, les formules ou dates importantes et un exemple. Termine par un court résumé des essentiels à retenir. Appuie-toi uniquement sur le contenu fourni; si rien n'est fourni, demande-moi le cours ou le PDF."
+    instruction: "Mode étudiant — FICHES DE RÉVISION. À partir du cours, du texte ou du document fourni ci-dessous, rédige des fiches de révision claires et structurées en français, en Markdown : commence par un titre et un résumé en 3 lignes, puis pour chaque notion une section avec une définition courte en gras, les points clés en liste, les formules ou dates importantes, un exemple concret et un piège fréquent à éviter. Termine par « L'essentiel à retenir » (5 points maximum) et 3 questions d'auto-test sans les réponses. Appuie-toi uniquement sur le contenu fourni ; s'il n'y en a pas mais qu'un sujet est indiqué, utilise tes connaissances ; sinon demande-moi le cours ou le PDF."
   },
   quiz: {
     label: "Quiz",
