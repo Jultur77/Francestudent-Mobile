@@ -151,11 +151,20 @@ async function postAttachment(path, file) {
   const blob = await attachmentBlob(file);
   // Android : envoi natif (voir nativeUpload). Le multipart reconstruit par
   // CapacitorHttp se faisait refuser en HTTP 405 par le serveur.
-  const native = await nativeUpload(path, {
-    fileName: file.name || "fichier",
-    mime: blob.type || file.mime || "application/octet-stream",
-    dataBase64: await blobToBase64(blob)
-  }).catch(() => null);
+  // Pas de repli silencieux : si l'envoi natif échoue, remonter sa vraie
+  // erreur plutôt que de réessayer en FormData et d'afficher son 405.
+  let native = null;
+  try {
+    native = await nativeUpload(path, {
+      fileName: file.name || "fichier",
+      mime: blob.type || file.mime || "application/octet-stream",
+      dataBase64: await blobToBase64(blob)
+    });
+  } catch (error) {
+    const wrapped = new Error("Envoi de " + (file.name || "fichier") + " interrompu : " + (error && error.message ? error.message : error));
+    wrapped.upload = true;
+    throw wrapped;
+  }
   let status;
   let text;
   if (native) {
@@ -189,9 +198,27 @@ async function postAttachment(path, file) {
 async function uploadAttachment(file) {
   if (file.remoteId) return file.remoteId;
   if (file.kind === "image") {
-    file.remoteId = await postAttachment("/files/upload", file);
-    file.remoteKind = "image";
-    return file.remoteId;
+    try {
+      file.remoteId = await postAttachment("/files/upload", file);
+      file.remoteKind = "image";
+      return file.remoteId;
+    } catch (error) {
+      // Le serveur refuse parfois l'ancien envoi d'images (HTTP 405 constaté
+      // sur Android alors que la requête est identique à celle du navigateur).
+      // Essayer alors l'envoi de fichiers récent : l'image part comme pièce
+      // jointe, ce que le chat sait aussi transmettre au modèle.
+      if (!error.upload) throw error;
+      try {
+        file.remoteId = await postAttachment("/filesv2", file);
+        file.remoteKind = "file";
+        return file.remoteId;
+      } catch (fallbackError) {
+        if (fallbackError.upload && fallbackError.httpStatus) {
+          error.message += " Second essai refusé aussi (code " + fallbackError.httpStatus + ").";
+        }
+        throw error;
+      }
+    }
   }
   try {
     file.remoteId = await postAttachment("/filesv2", file);

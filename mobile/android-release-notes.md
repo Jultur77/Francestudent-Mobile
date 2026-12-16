@@ -1,19 +1,15 @@
-Correction de l'envoi de photos sur Android : joindre une image affichait
-« Envoi de … refusé par le serveur (code 405) ».
+Deuxième correction de l'envoi de photos sur Android : le serveur refusait
+toujours l'image en HTTP 405, même avec l'envoi natif de la 1.1.2.
 
-- Cause : l'envoi de pièce jointe passait par le fetch remplacé par
-  CapacitorHttp, qui convertit le FormData puis reconstruit le multipart
-  côté natif ; le serveur refusait cette requête en HTTP 405 alors que le
-  même envoi marche depuis le navigateur.
-- Correction : le plugin natif Android envoie maintenant la pièce jointe
-  lui-même, en multipart écrit directement avec longueur fixe, comme un
-  navigateur. En prime, les photos de plus de ~2,5 Mo sont recompressées en
-  JPEG (2048 px max) avant envoi : plus rapide et plus fiable.
-- Inclut la correction 1.1.1 du flux de réponse natif (« Impossible de
-  joindre le serveur »).
-- Version 1.1.2 (build 4).
+- Si l'ancien envoi d'images (/files/upload) est refusé, l'application
+  réessaie automatiquement par l'envoi de fichiers récent (/filesv2) :
+  l'image part comme pièce jointe, transmise au modèle de la même façon.
+- Suppression du repli silencieux qui masquait la vraie erreur d'envoi
+  derrière le code 405.
+- En-têtes d'envoi alignés sur ceux du SDK officiel FranceStudent.
+- Inclut les corrections 1.1.1 (flux de réponse natif) et 1.1.2 (envoi
+  natif, allègement des grosses photos).
+- Version 1.1.3 (build 5).
 
 **Installation :** ouvrir `FranceStudent-Android.apk` par-dessus la version
-signée précédente, la mise à jour se fait normalement. Si un ancien APK de
-vérification (debug) est encore installé, le désinstaller une fois d'abord :
-il est signé avec une autre clé.
+signée précédente, la mise à jour se fait normalement.

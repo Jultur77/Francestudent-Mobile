@@ -274,7 +274,8 @@ async function nativeUpload(path, { fileName, mime, dataBase64 }, retried = fals
   const result = await plugin.upload({
     url: API_URL + path,
     headers: {
-      Accept: "application/json",
+      Accept: "application/json, text/plain, */*",
+      "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
       Authorization: "Bearer " + token,
       Origin: ORIGIN,
       ...clientHeaders()
