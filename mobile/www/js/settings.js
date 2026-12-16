@@ -276,11 +276,73 @@ async function loadMcpServers() {
   }
 }
 
+const GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/";
+let githubMcpServer = null;
+
+function isGithubMcp(server) {
+  return /github/i.test(String(server.server_label || "")) || /githubcopilot\.com/i.test(String(server.server_url || ""));
+}
+
+function renderGithubConnect(items) {
+  githubMcpServer = items.find(isGithubMcp) || null;
+  const button = $("github-connect");
+  const status = $("github-connect-status");
+  if (!button || !status) return;
+  const connected = githubMcpServer && githubMcpServer.oauth_status && githubMcpServer.oauth_status !== "none"
+    && !/pending|disconnected|error|expired/i.test(githubMcpServer.oauth_status);
+  button.classList.toggle("connected", Boolean(connected));
+  if (connected) {
+    button.textContent = "GitHub connecté ✓";
+    status.textContent = "Ton compte GitHub est connecté. L'assistant peut travailler sur tes dépôts, issues et pull requests. Touche pour reconnecter.";
+  } else if (githubMcpServer) {
+    button.textContent = "Connecter GitHub";
+    status.textContent = "Le serveur GitHub est ajouté, il reste à connecter ton compte : touche le bouton et autorise l'accès sur GitHub.";
+  } else {
+    button.textContent = "Connecter GitHub";
+    status.textContent = "Connecte ton compte GitHub en un toucher. L'assistant pourra lire et travailler sur tes dépôts, issues et pull requests.";
+  }
+}
+
+async function connectGithubMcp() {
+  const button = $("github-connect");
+  const error = $("github-connect-error");
+  settingsShowError(error, "");
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = "Connexion…";
+  try {
+    let server = githubMcpServer;
+    if (!server) {
+      const created = await settingsApi("/mcp/servers", {
+        method: "POST",
+        body: JSON.stringify({
+          server_label: "GitHub",
+          server_description: "Dépôts, issues et pull requests GitHub",
+          server_url: GITHUB_MCP_URL,
+          auth_type: "oauth",
+          enabled: true
+        })
+      });
+      server = created && created.id ? created : null;
+      await loadMcpServers();
+      server = server || githubMcpServer;
+    }
+    if (!server) throw new Error("Serveur GitHub introuvable après création.");
+    await startMcpOAuth(server.id);
+  } catch (err) {
+    settingsShowError(error, "Connexion GitHub impossible : " + err.message);
+    button.textContent = original;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function renderMcpServers(items) {
+  renderGithubConnect(items);
   const list = $("mcp-list");
   list.replaceChildren();
   if (!items.length) {
-    settingsNotice(list, "Aucun serveur MCP pour l'instant. Clique sur + Ajouter MCP.");
+    settingsNotice(list, "Aucun serveur MCP pour l'instant. Connecte GitHub ci-dessus ou touche + pour en ajouter un autre.");
     return;
   }
   items.forEach(server => list.appendChild(mcpItem(server)));
@@ -666,6 +728,7 @@ function setupSettings() {
   setupProjects();
   document.body.appendChild($("mcp-wizard"));
   $("mcp-refresh").addEventListener("click", loadMcpServers);
+  $("github-connect").addEventListener("click", connectGithubMcp);
   $("account-skills-refresh").addEventListener("click", loadAccountSkills);
   $("account-skills-search").addEventListener("input", renderAccountSkills);
   $("account-skills-import").addEventListener("change", async event => {

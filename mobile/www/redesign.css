@@ -262,3 +262,24 @@ button:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Connexion GitHub native (onglet MCP) */
+.github-connect-card {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-radius: 22px; padding: 20px; margin: 6px 0 18px;
+}
+.github-connect-icon {
+  flex: 0 0 auto; width: 56px; height: 56px; border-radius: 18px;
+  background: #0d1117; color: #fff; display: flex; align-items: center; justify-content: center;
+}
+.github-connect-text { flex: 1 1 200px; display: flex; flex-direction: column; gap: 3px; }
+.github-connect-text strong { font-size: 1.12rem; font-weight: 800; letter-spacing: -.02em; }
+.github-connect-text span { color: var(--muted); font-size: .92rem; line-height: 1.5; }
+.github-connect-btn {
+  flex: 0 0 auto; background: #0d1117; color: #fff; border: 1px solid var(--border);
+  border-radius: 999px; padding: 13px 24px; font: inherit; font-weight: 700; cursor: pointer;
+}
+.github-connect-btn:hover:not(:disabled) { filter: brightness(1.35); }
+.github-connect-btn.connected { background: #238636; border-color: #238636; }
+.github-connect-btn:disabled { opacity: .65; cursor: default; }
