@@ -180,7 +180,9 @@ async function settingsApi(path, opts = {}) {
     let msg = "";
     if (data && typeof data === "object") {
       const e = data.error;
-      msg = (e && typeof e === "object" ? e.message : typeof e === "string" ? e : "") || data.message || data.detail || "";
+      msg = (e && typeof e === "object" ? e.message : typeof e === "string" ? e : "") || data.message || data.detail || data.title || "";
+      const details = data.errors || data.violations || data.fieldErrors;
+      if (details) msg += " " + (typeof details === "string" ? details : JSON.stringify(details).slice(0, 300));
     } else if (typeof data === "string") {
       msg = data.slice(0, 200);
     }
@@ -320,6 +322,8 @@ async function connectGithubMcp() {
           server_description: "Dépôts, issues et pull requests GitHub",
           server_url: GITHUB_MCP_URL,
           auth_type: "oauth",
+          require_approval: "never",
+          defer_loading: false,
           enabled: true
         })
       });
