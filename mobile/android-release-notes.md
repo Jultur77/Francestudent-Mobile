@@ -1,15 +1,19 @@
-Deuxième correction de l'envoi de photos sur Android : le serveur refusait
-toujours l'image en HTTP 405, même avec l'envoi natif de la 1.1.2.
+Refonte complète du design, inspirée de l'application ChatGPT.
 
-- Si l'ancien envoi d'images (/files/upload) est refusé, l'application
-  réessaie automatiquement par l'envoi de fichiers récent (/filesv2) :
-  l'image part comme pièce jointe, transmise au modèle de la même façon.
-- Suppression du repli silencieux qui masquait la vraie erreur d'envoi
-  derrière le code 405.
-- En-têtes d'envoi alignés sur ceux du SDK officiel FranceStudent.
-- Inclut les corrections 1.1.1 (flux de réponse natif) et 1.1.2 (envoi
-  natif, allègement des grosses photos).
-- Version 1.1.3 (build 5).
+- Couleurs neutres noir/blanc (fini le violet), thème clair assorti.
+- Typographie système soignée, texte plus lisible.
+- Tes messages en bulle grise arrondie, les réponses de l'IA en texte libre
+  pleine largeur, comme ChatGPT.
+- Compositeur en pilule, bouton d'envoi rond noir/blanc, sélecteur de
+  modèle épuré, suggestions en pastilles.
+- Animations douces partout : arrivée des messages, menus, barre latérale,
+  point pulsant pendant la génération.
+- Barre latérale, connexion, paramètres et menus refaits dans le même style.
+- Inclut toutes les corrections précédentes (réponse de l'IA, envoi de photo).
+- Version 1.2.0 (build 6).
+
+**Retour arrière :** la version 1.1.3 reste publiée sur GitHub et la branche
+`sauvegarde-avant-refonte-1.1.3` garde le code d'avant la refonte.
 
 **Installation :** ouvrir `FranceStudent-Android.apk` par-dessus la version
 signée précédente, la mise à jour se fait normalement.
