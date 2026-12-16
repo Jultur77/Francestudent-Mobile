@@ -243,6 +243,19 @@ async function loadImageModelsFromAccount() {
           : data && typeof data === "object" ? "clés : " + Object.keys(data).slice(0, 14).join(", ")
           : typeof data;
         debug.push(path + " → OK, +" + found + " modèle(s), " + shape);
+        // Détail des identifiants pour /models et les agents : c'est là
+        // que se cache la vraie liste des modèles du compte.
+        const list = Array.isArray(data) ? data : data && Array.isArray(data.data) ? data.data : null;
+        if (list && (path === "/models" || path.indexOf("/chats/agents") === 0)) {
+          const ids = list.map(item => {
+            if (!item || typeof item !== "object") return String(item);
+            return [item.id, item.model, item.name].filter(Boolean).join(" | ");
+          });
+          debug.push("  identifiants (" + ids.length + ") : " + ids.join(" ; "));
+        }
+        if (path === "/user/instructions" && data) {
+          debug.push("  imageGenerationModel actuel : " + String(data.imageGenerationModel));
+        }
       } catch (e) {
         debug.push(path + " → erreur réseau");
       }

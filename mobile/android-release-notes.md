@@ -5,7 +5,7 @@ Modèles d'image : recherche élargie + diagnostic.
 - Nouveau diagnostic dans Paramètres → Général → Génération d'images :
   il montre ce que chaque source du compte répond, pour corriger
   précisément si des modèles manquent encore.
-- Version 1.2.3 (build 9).
+- Version 1.2.4 (build 10).
 
 **Installation :** ouvrir `FranceStudent-Android.apk` par-dessus la version
 signée précédente, la mise à jour se fait normalement.
