@@ -70,6 +70,14 @@ jamais d’APK non signé.
    calcule le SHA-256 et crée la release `android-vX.Y.Z`. Une release
    existante n’est jamais réécrite.
 
+## Réponse de l'IA (flux)
+
+La génération passe par le plugin natif `ChatStream`
+(`android-native/ChatStreamPlugin.java`), comme sur iPhone. Ne jamais la
+remettre en `fetch` WebView : l'origine de l'application est
+`https://localhost`, refusée en CORS par l'API (403 sur le préflight), ce qui
+affichait « Impossible de joindre le serveur » à chaque message.
+
 ## Authentification
 
 La connexion existante (e-mail et mot de passe via `ia.francestudent.org`, puis
