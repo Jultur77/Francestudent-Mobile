@@ -247,8 +247,8 @@ async function loadImageModelsFromAccount() {
         debug.push(path + " → erreur réseau");
       }
     }
-    window.__imageModelsDebug = debug;
-    const note = document.getElementById("image-models-debug");
+    if (typeof window !== "undefined") window.__imageModelsDebug = debug;
+    const note = typeof document !== "undefined" && document.getElementById ? document.getElementById("image-models-debug") : null;
     if (note) note.textContent = debug.join("\n");
     if (added) {
       store.imageModelsCache = Object.entries(IMAGE_MODELS).map(([id, info]) => ({ id, name: info.name }));
