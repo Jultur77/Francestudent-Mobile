@@ -286,6 +286,14 @@ function imagePromptPrefix(text) {
   return "[Génération d'image] Utilise obligatoirement l'outil de génération d'image" + model + " pour créer l'image décrite ci-dessous. Ne réponds pas seulement par du texte ou des emojis.\n\n";
 }
 
+// La demande ressemble-t-elle à une modification de l'image précédente ?
+// Sans ce test, un simple « merci » renvoyait toute l'image au serveur.
+const IMAGE_EDIT_RE = /\b(modifi|chang|ajout|enl[eè]v|retir|supprim|remplac|mets|met |rajout|rends|rend |transform|colori|agrandi|recadr|am[ée]lior|corrig|refai|plus (grand|petit|clair|sombre)|en (noir|couleur|blanc)|edit|add |remove|replace|make it)/i;
+
+function wantsImageEdit(text) {
+  return store.imageMode === true || IMAGE_EDIT_RE.test(String(text || ""));
+}
+
 const FILE_INSTR_TAG = "[FranceStudent-fichiers]";
 const FILE_INSTR = FILE_INSTR_TAG + " Quand on te demande de créer un fichier (Python, PDF, texte, HTML, CSV...), donne son contenu complet dans un bloc de code avec le langage, et mets le nom du fichier (ex. script.py) en commentaire sur la première ligne du bloc. Pour un PDF, utilise un bloc de langage pdf contenant le texte du document ; l'application le convertit en PDF téléchargeable.";
 
@@ -739,6 +747,10 @@ async function streamChat(conversation, text, attachments, onDelta, onEvent, res
   }
 }
 
+// Délai maximal pendant lequel on continue à lire le flux après Stop, uniquement
+// pour connaître le chatId d'une nouvelle conversation et prévenir le serveur.
+const STOP_CHAT_ID_WAIT_MS = 8000;
+
 async function streamChatRequest(conversation, text, attachments, onDelta, onEvent, resume = false) {
   let response;
   if (resume) {
@@ -755,9 +767,10 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
     if (file.remoteKind === "image" || (!file.remoteKind && file.kind === "image")) images.push(id);
     else files.push(id);
   }
-  // Modification d'une image : si l'utilisateur n'a rien joint, on renvoie la dernière image générée comme image source.
+  // Modification d'une image : si l'utilisateur n'a rien joint et que la demande
+  // ressemble à une modification, on renvoie la dernière image générée comme image source.
   let sourceNote = "";
-  if (!images.length && !(typeof isPowerPointPrompt === "function" && isPowerPointPrompt(text))) {
+  if (!images.length && wantsImageEdit(text) && !(typeof isPowerPointPrompt === "function" && isPowerPointPrompt(text))) {
     try {
       const history = Array.isArray(conversation.messages) ? conversation.messages : [];
       let previous = null;
@@ -821,6 +834,8 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
   let completed = false;
   let streamError = null;
   const append = chunk => {
+    // Après Stop, on peut encore lire quelques événements (voir plus bas) : ne plus rien afficher.
+    if (stopRequested) return;
     if (typeof chunk !== "string" || !chunk) return;
     output += chunk;
     onDelta(output);
@@ -835,9 +850,9 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
   // Signal « génération d'image démarrée » envoyé une seule fois à l'interface.
   let imageStartSent = false;
   let sawImageHint = resume && conversation.pendingResponse?.imageStarted === true;
-  // Diagnostic : événements reçus (nom, type d'item), consultable si la réponse est vide.
+  // Diagnostic : événements reçus (nom, type d'item). Écrit seulement dans la console
+  // si la réponse est vide, jamais dans le chat.
   const streamLog = [];
-  try { window.__lastStreamLog = streamLog; } catch {}
   const logEvent = (name, data, raw) => {
     if (streamLog.length >= 60 || name === "response.output_text.delta") return;
     let entry = String(name || "message");
@@ -866,6 +881,7 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
       conversation.chatId = data.chat_id;
       if (conversation.pendingResponse) saveStore();
     }
+    if (stopRequested) return;
     // Diagnostic : forme de l'item image_generation_call terminé (clés et types seulement).
     if (name === "response.output_item.done" && data.item && data.item.type === "image_generation_call") {
       try { streamLog.push("image_item=" + describeShape(data.item).slice(0, 300)); } catch {}
@@ -942,15 +958,29 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
     }
   });
 
+  // Stop sur le tout premier message : le chatId n'est pas encore connu, donc
+  // impossible de prévenir le serveur. On continue à lire quelques secondes
+  // (sans rien afficher) pour l'obtenir, puis on annule la génération côté serveur.
+  let stopSeenAt = 0;
+  let chatIdAtStop = null;
   if (response.body && typeof response.body.getReader === "function") {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     while (true) {
       if (stopRequested) {
-        reader.cancel().catch(() => {});
-        break;
+        if (!stopSeenAt) { stopSeenAt = Date.now(); chatIdAtStop = conversation.chatId || null; }
+        if (conversation.chatId || Date.now() - stopSeenAt > STOP_CHAT_ID_WAIT_MS) {
+          reader.cancel().catch(() => {});
+          break;
+        }
       }
-      const { value, done } = await reader.read();
+      let next = reader.read();
+      if (stopRequested) {
+        const remaining = Math.max(0, STOP_CHAT_ID_WAIT_MS - (Date.now() - stopSeenAt));
+        next = Promise.race([next, new Promise(resolve => setTimeout(() => resolve({ done: true, timedOut: true }), remaining))]);
+      }
+      const { value, done, timedOut } = await next;
+      if (timedOut) { reader.cancel().catch(() => {}); break; }
       if (done) break;
       parser.feed(decoder.decode(value, { stream: true }));
     }
@@ -959,6 +989,7 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
     parser.feed(await response.text());
   }
   parser.end();
+  if (stopRequested && conversation.chatId && !chatIdAtStop) cancelStream(conversation.chatId);
   if (!completed && !streamError && !stopRequested) throw new TypeError("Flux de réponse interrompu avant la fin.");
 
   // Dernier message assistant lu par le repli /chats (utilisé pour tester les UUID).
@@ -1025,6 +1056,9 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
     error.fromStream = true;
     throw error;
   }
+  if (!output && emittedImages === 0 && !stopRequested) {
+    console.warn("Réponse vide. Événements reçus :", streamLog.join(" → "));
+  }
   return output;
 }
 
@@ -1035,4 +1069,3 @@ async function cancelStream(chatId) {
   } catch {
   }
 }
-
