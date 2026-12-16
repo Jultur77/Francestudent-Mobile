@@ -3,7 +3,7 @@
   "identifier": "org.francestudent.source",
   "sourceURL": "https://raw.githubusercontent.com/Jultur77/Francestudent-Mobile/main/source.json",
   "subtitle": "Mises à jour de FranceStudent pour iPhone",
-  "iconURL": "https://raw.githubusercontent.com/Jultur77/Francestudent-Mobile/2d650faee69d487fe33235aff6798e3d34e88c24/mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
+  "iconURL": "https://raw.githubusercontent.com/Jultur77/Francestudent-Mobile/ab827df7a00dce0009a1f8fea8acd1cdcd8e55b8/mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
   "website": "https://github.com/Jultur77/Francestudent-Mobile",
   "tintColor": "#2563EB",
   "apps": [
@@ -12,19 +12,19 @@
       "bundleIdentifier": "org.francestudent.chat",
       "developerName": "FranceStudent",
       "localizedDescription": "Chat IA, documents, images et présentations PowerPoint.",
-      "iconURL": "https://raw.githubusercontent.com/Jultur77/Francestudent-Mobile/2d650faee69d487fe33235aff6798e3d34e88c24/mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
+      "iconURL": "https://raw.githubusercontent.com/Jultur77/Francestudent-Mobile/ab827df7a00dce0009a1f8fea8acd1cdcd8e55b8/mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
       "tintColor": "#2563EB",
-      "version": "1.1.3",
-      "versionDate": "2026-12-16T11:38:17.246Z",
-      "downloadURL": "https://github.com/Jultur77/Francestudent-Mobile/releases/download/ios-1.1.3/FranceStudent-iPhone.ipa",
-      "size": 2712335,
+      "version": "1.1.15",
+      "versionDate": "2026-12-16T18:40:10.275Z",
+      "downloadURL": "https://github.com/Jultur77/Francestudent-Mobile/releases/download/ios-1.1.15/FranceStudent-iPhone.ipa",
+      "size": 2844763,
       "versions": [
         {
-          "version": "1.1.3",
-          "date": "2026-12-16T11:38:17.246Z",
+          "version": "1.1.15",
+          "date": "2026-12-16T18:40:10.275Z",
           "localizedDescription": "Dernière version de FranceStudent Chat : améliorations et corrections de l’application.",
-          "downloadURL": "https://github.com/Jultur77/Francestudent-Mobile/releases/download/ios-1.1.3/FranceStudent-iPhone.ipa",
-          "size": 2712335,
+          "downloadURL": "https://github.com/Jultur77/Francestudent-Mobile/releases/download/ios-1.1.15/FranceStudent-iPhone.ipa",
+          "size": 2844763,
           "minOSVersion": "16.4"
         }
       ],
