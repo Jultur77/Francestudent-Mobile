@@ -157,9 +157,13 @@ function setupStudyMenu() {
   });
 }
 
+// Liste officielle des modèles d'image acceptés par l'API France Student
+// (enum imageGenerationModel dans https://api.francestudent.org/v3/api-docs).
 const IMAGE_MODELS = {
-  "gpt-image-2.5-sunburst": { short: "Sunburst", name: "GPT Image 2.5 Sunburst" },
-  "gpt-image-2.5-flare": { short: "Flare", name: "GPT Image 2.5 Flare" },
+  "gpt-image-2.6-sunburst": { short: "2.6 Sunburst", name: "GPT Image 2.6 Sunburst" },
+  "gpt-image-2.6-flare": { short: "2.6 Flare", name: "GPT Image 2.6 Flare" },
+  "gpt-image-2.5-sunburst": { short: "2.5 Sunburst", name: "GPT Image 2.5 Sunburst" },
+  "gpt-image-2.5-flare": { short: "2.5 Flare", name: "GPT Image 2.5 Flare" },
   "gpt-image-2": { short: "Image 2", name: "gpt-image-2" }
 };
 

@@ -1,11 +1,10 @@
-Modèles d'image : recherche élargie + diagnostic.
+Tous les modèles de génération d'images sont là.
 
-- L'application interroge davantage de sources du compte France Student
-  pour trouver tous les modèles de génération d'images.
-- Nouveau diagnostic dans Paramètres → Général → Génération d'images :
-  il montre ce que chaque source du compte répond, pour corriger
-  précisément si des modèles manquent encore.
-- Version 1.2.4 (build 10).
+- Liste officielle de l'API France Student (Swagger) : GPT Image 2.6
+  Sunburst, GPT Image 2.6 Flare, GPT Image 2.5 Sunburst,
+  GPT Image 2.5 Flare et gpt-image-2.
+- Les deux modèles 2.6, qui manquaient, sont ajoutés.
+- Version 1.2.5 (build 11).
 
 **Installation :** ouvrir `FranceStudent-Android.apk` par-dessus la version
 signée précédente, la mise à jour se fait normalement.
