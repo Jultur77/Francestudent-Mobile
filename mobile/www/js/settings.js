@@ -103,6 +103,7 @@ function applyImageSettingsChange() {
 }
 
 function renderImageSettings() {
+  if (typeof loadImageModelsFromAccount === "function") loadImageModelsFromAccount();
   const toggle = $("image-tool-toggle");
   if (toggle) {
     toggle.checked = store.imageTool !== false;
@@ -117,7 +118,7 @@ function renderImageSettings() {
   const models = settingsImageModelList();
   const current = models.find(model => model.id === store.imageModel);
   $("settings-image-model-name").textContent = current ? current.label : "Choisir le modèle";
-  $("settings-image-model-logo").innerHTML = providerMark({ provider: "OpenAI" });
+  $("settings-image-model-logo").innerHTML = providerMark({ provider: (typeof providerLabel === "function" ? providerLabel("", current ? current.id : "") : "") || "OpenAI" });
   box.innerHTML = "";
   if (!models.length) {
     const note = document.createElement("div");
@@ -126,7 +127,7 @@ function renderImageSettings() {
     box.appendChild(note);
   }
   for (const model of models) {
-    const btn = modelOption({ id: model.id, name: model.label, provider: "OpenAI", available: true }, store.imageModel);
+    const btn = modelOption({ id: model.id, name: model.label, provider: (typeof providerLabel === "function" ? providerLabel("", model.id + " " + model.label) : "") || "OpenAI", available: true }, store.imageModel);
     btn.onclick = event => {
       event.stopPropagation();
       store.imageModel = model.id;

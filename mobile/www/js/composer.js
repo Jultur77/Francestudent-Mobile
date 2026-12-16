@@ -163,6 +163,80 @@ const IMAGE_MODELS = {
   "gpt-image-2": { short: "Image 2", name: "gpt-image-2" }
 };
 
+// Modèles d'image récupérés directement depuis le compte France Student :
+// on interroge les réglages du compte, la liste des agents et les
+// éventuels catalogues de modèles, puis on fusionne tout ce qui ressemble
+// à un modèle de génération d'images dans le catalogue local.
+const IMAGE_MODEL_PATTERN = /(image|imagen|dall|flux|banana|seedream|stable[-_ ]?diffusion|midjourney|qwen[-_ ]?image|ideogram|recraft|firefly|sdxl)/i;
+let imageModelsLoading = null;
+
+function addDiscoveredImageModel(id, name) {
+  const cleanId = String(id || "").trim();
+  if (!cleanId || cleanId.length > 120) return false;
+  if (IMAGE_MODELS[cleanId]) return false;
+  const label = String(name || cleanId).trim() || cleanId;
+  IMAGE_MODELS[cleanId] = { short: label.length > 18 ? label.slice(0, 18) + "…" : label, name: label };
+  return true;
+}
+
+function harvestImageModels(data, depth = 0) {
+  if (!data || depth > 4) return 0;
+  let added = 0;
+  if (Array.isArray(data)) {
+    for (const item of data) added += harvestImageModels(item, depth + 1);
+    return added;
+  }
+  if (typeof data !== "object") return 0;
+  const id = data.id || data.model || data.modelId || data.slug || data.value;
+  const name = data.name || data.label || data.title || data.displayName;
+  const looksImage = IMAGE_MODEL_PATTERN.test(String(id || "") + " " + String(name || ""))
+    || /image/i.test(String(data.type || data.kind || data.category || data.capability || ""));
+  if (typeof id === "string" && looksImage) {
+    if (addDiscoveredImageModel(id, name)) added++;
+  }
+  for (const [key, value] of Object.entries(data)) {
+    if (key === "imageGenerationModel" && typeof value === "string") {
+      if (addDiscoveredImageModel(value, value)) added++;
+    } else if (value && typeof value === "object") {
+      added += harvestImageModels(value, depth + 1);
+    }
+  }
+  return added;
+}
+
+async function loadImageModelsFromAccount() {
+  // Cache de la session précédente : affichage immédiat.
+  for (const m of store.imageModelsCache || []) addDiscoveredImageModel(m.id, m.name);
+  if (imageModelsLoading) return imageModelsLoading;
+  imageModelsLoading = (async () => {
+    const paths = [
+      "/user/instructions",
+      "/chats/agents?include-disabled=true",
+      "/models",
+      "/image-models",
+      "/images/models",
+      "/user/models"
+    ];
+    let added = 0;
+    for (const path of paths) {
+      try {
+        const response = await apiFetch(path);
+        if (!response.ok) continue;
+        const data = await response.json().catch(() => null);
+        if (data) added += harvestImageModels(data);
+      } catch (e) { /* source suivante */ }
+    }
+    if (added) {
+      store.imageModelsCache = Object.entries(IMAGE_MODELS).map(([id, info]) => ({ id, name: info.name }));
+      saveStore();
+    }
+    if (added && typeof renderImageSettings === "function") renderImageSettings();
+    if (typeof renderImageModel === "function") renderImageModel();
+    return added;
+  })();
+  try { return await imageModelsLoading; } finally { imageModelsLoading = null; }
+}
+
 function renderImageModel() {
   const button = $("image-model");
   const menu = $("image-model-menu");
