@@ -4,6 +4,7 @@ const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:a
 // l'origine https://localhost, refusée en CORS par l'API (403 sur le
 // préflight) : chaque message affichait « Impossible de joindre le serveur ».
 // Le flux doit passer par le plugin natif ChatStream, comme sur iPhone.
+// (Voir aussi « Réponse de l'IA (flux) » dans README-ANDROID.md.)
 const core = fs.readFileSync(__dirname + '/www/js/core.js', 'utf8');
 let nativeStarts = 0, webFetches = 0;
 const context = vm.createContext({
