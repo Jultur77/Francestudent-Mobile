@@ -197,6 +197,11 @@ function harvestImageModels(data, depth = 0) {
   for (const [key, value] of Object.entries(data)) {
     if (key === "imageGenerationModel" && typeof value === "string") {
       if (addDiscoveredImageModel(value, value)) added++;
+    } else if (/image/i.test(key) && Array.isArray(value)) {
+      for (const item of value) {
+        if (typeof item === "string" && addDiscoveredImageModel(item, item)) added++;
+        else if (item && typeof item === "object") added += harvestImageModels(item, depth + 1);
+      }
     } else if (value && typeof value === "object") {
       added += harvestImageModels(value, depth + 1);
     }
@@ -215,17 +220,36 @@ async function loadImageModelsFromAccount() {
       "/models",
       "/image-models",
       "/images/models",
-      "/user/models"
+      "/user/models",
+      "/user/settings",
+      "/user/preferences",
+      "/user/me",
+      "/me",
+      "/chats/models",
+      "/tools",
+      "/config",
+      "/app/config"
     ];
     let added = 0;
+    const debug = [];
     for (const path of paths) {
       try {
         const response = await apiFetch(path);
-        if (!response.ok) continue;
+        if (!response.ok) { debug.push(path + " → HTTP " + response.status); continue; }
         const data = await response.json().catch(() => null);
-        if (data) added += harvestImageModels(data);
-      } catch (e) { /* source suivante */ }
+        const found = data ? harvestImageModels(data) : 0;
+        added += found;
+        const shape = Array.isArray(data) ? "liste de " + data.length
+          : data && typeof data === "object" ? "clés : " + Object.keys(data).slice(0, 14).join(", ")
+          : typeof data;
+        debug.push(path + " → OK, +" + found + " modèle(s), " + shape);
+      } catch (e) {
+        debug.push(path + " → erreur réseau");
+      }
     }
+    window.__imageModelsDebug = debug;
+    const note = document.getElementById("image-models-debug");
+    if (note) note.textContent = debug.join("\n");
     if (added) {
       store.imageModelsCache = Object.entries(IMAGE_MODELS).map(([id, info]) => ({ id, name: info.name }));
       saveStore();
