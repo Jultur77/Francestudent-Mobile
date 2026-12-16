@@ -522,23 +522,29 @@ async function syncConversationsFromServer() {
     let changed = false;
     for (const chat of chats) {
       if (!chat || !chat.id) continue;
+      // Supprimée sur le téléphone mais pas encore sur le serveur :
+      // on ne la ramène pas, et on retente la suppression.
+      if ((store.deletedChatIds || []).includes(chat.id)) {
+        deleteChatOnServer(chat.id);
+        continue;
+      }
       const updatedAt = serverTime(chat.lastMessageAt) || serverTime(chat.createdAt) || Date.now();
       let conversation = store.conversations.find(c => c.chatId === chat.id);
       if (!conversation) {
         conversation = {
-   id: makeId(),
-   chatId: chat.id,
-   projectId: chat.projectId || null,
-   title: String(chat.title || "Sans titre"),
-   agentId: chat.agent && Number.isInteger(Number(chat.agent.id)) ? Number(chat.agent.id) : store.agentId,
-   messages: [],
-   updatedAt,
-   pinned: chat.isPinned === true,
-   needsLoad: true
+          id: makeId(),
+          chatId: chat.id,
+          projectId: chat.projectId || null,
+          title: String(chat.title || "Sans titre"),
+          agentId: chat.agent && Number.isInteger(Number(chat.agent.id)) ? Number(chat.agent.id) : store.agentId,
+          messages: [],
+          updatedAt,
+          pinned: chat.isPinned === true,
+          needsLoad: true
         };
         store.conversations.push(conversation);
         changed = true;
- continue;
+        continue;
       }
       const serverAgentId = chat.agent ? Number(chat.agent.id) : NaN;
       if ((chat.projectId || null) !== (conversation.projectId || null)) { conversation.projectId = chat.projectId || null; changed = true; }
@@ -546,9 +552,9 @@ async function syncConversationsFromServer() {
       if (chat.title && chat.title !== conversation.title) { conversation.title = String(chat.title); changed = true; }
       if (typeof chat.isPinned === "boolean" && chat.isPinned !== conversation.pinned) { conversation.pinned = chat.isPinned; changed = true; }
       if (updatedAt > (conversation.updatedAt || 0) + 1000 && conversation !== activeConversation && !conversation.pendingResponse) {
- conversation.updatedAt = updatedAt;
+        conversation.updatedAt = updatedAt;
         conversation.needsLoad = true;
- changed = true;
+        changed = true;
       }
     }
     if (changed) {
@@ -582,9 +588,9 @@ async function loadConversationFromServer(conversation) {
         collectSourceUrls({ parts: item.parts, webSearchDomains: item.webSearchDomains }, found, new Set());
         if (found.length) entry.sources = found;
         const pics = collectGeneratedImages(item)
-   .map(img => img.id && item.id ? { id: img.id, messageId: item.id, chatId: conversation.chatId } : img.data ? { data: img.data } : img.url ? { url: img.url } : null)
-   .filter(Boolean);
- if (pics.length) entry.images = pics;
+          .map(img => img.id && item.id ? { id: img.id, messageId: item.id, chatId: conversation.chatId } : img.data ? { data: img.data } : img.url ? { url: img.url } : null)
+          .filter(Boolean);
+        if (pics.length) entry.images = pics;
       }
       messages.push(entry);
     }
@@ -652,17 +658,40 @@ function newConversation() {
   $("prompt").focus();
 }
 
+// Supprime une conversation côté serveur. Tant que le serveur n'a pas
+// confirmé, son identifiant reste dans store.deletedChatIds.
+const deletingChatIds = new Set();
+async function deleteChatOnServer(chatId) {
+  if (deletingChatIds.has(chatId)) return false;
+  deletingChatIds.add(chatId);
+  try {
+    const ok = await syncConversation({ chatId }, "DELETE", "");
+    if (ok) {
+      store.deletedChatIds = (store.deletedChatIds || []).filter(id => id !== chatId);
+      saveStore();
+    }
+    return ok;
+  } finally {
+    deletingChatIds.delete(chatId);
+  }
+}
+
 async function deleteConversation(id) {
   if (busy) return;
   const conversation = store.conversations.find(c => c.id === id);
   if (!conversation) return;
   if (!confirm("Supprimer la conversation \u00AB " + (conversation.title || "Sans titre") + " \u00BB ?")) return;
   store.conversations = store.conversations.filter(c => c.id !== id);
+  if (conversation.chatId) {
+    const list = (store.deletedChatIds || []).filter(chatId => chatId !== conversation.chatId);
+    list.push(conversation.chatId);
+    store.deletedChatIds = list.slice(-200);
+  }
   if (currentId === id) currentId = null;
   saveStore();
   renderMessages();
   renderHistory();
-  if (!(await syncConversation(conversation, "DELETE", ""))) console.warn("Suppression non synchronis\u00E9e avec le serveur.");
+  if (conversation.chatId && !(await deleteChatOnServer(conversation.chatId))) console.warn("Suppression non synchronis\u00E9e avec le serveur : nouvel essai \u00E0 la prochaine synchronisation.");
 }
 
 const ICON_PATHS = {
@@ -671,7 +700,7 @@ const ICON_PATHS = {
   like: '<path d="M7 10v11H4V10z"/><path d="M7 10l4-7a2 2 0 0 1 3 2l-1 4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 17.6 21H7"/>',
   dislike: '<path d="M17 14V3h3v11z"/><path d="M17 14l-4 7a2 2 0 0 1-3-2l1-4H5a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 6.4 3H17"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
-  pin: '<path d="M12 17v5"/><path d="M9 3h6l-1 63 3v2H7v-2l3-3z"/>',
+  pin: '<path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/>',
   file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'
 };
 
@@ -731,4 +760,3 @@ function toggleSettingsMenu(event) {
   if (settingsOpen()) closeSettings();
   else openSettings();
 }
-
