@@ -1,18 +1,19 @@
-Refonte complète du design, inspirée de l'application ChatGPT.
+Refonte spectaculaire du design + mode éducation amélioré.
 
-- Couleurs neutres noir/blanc (fini le violet), thème clair assorti.
-- Typographie système soignée, texte plus lisible.
-- Tes messages en bulle grise arrondie, les réponses de l'IA en texte libre
-  pleine largeur, comme ChatGPT.
-- Compositeur en pilule, bouton d'envoi rond noir/blanc, sélecteur de
-  modèle épuré, suggestions en pastilles.
-- Animations douces partout : arrivée des messages, menus, barre latérale,
-  point pulsant pendant la génération.
-- Barre latérale, connexion, paramètres et menus refaits dans le même style.
-- Inclut toutes les corrections précédentes (réponse de l'IA, envoi de photo).
-- Version 1.2.0 (build 6).
+- Fond aurora animé violet/rose/bleu derrière toute l'application.
+- Police Inter intégrée, titres en dégradé, logo flottant sur l'accueil.
+- Verre dépoli partout : barre latérale, réponses de l'IA, compositeur,
+  menus et paramètres, avec ombres et halos colorés.
+- Tes messages en bulle dégradé, bouton d'envoi dégradé, cartes de
+  suggestions colorées qui apparaissent en cascade.
+- Animations ressort sur les messages, menus, boutons et cartes.
+- Mode éducation : quiz avec barre de progression et questions mélangées ;
+  cartes mémoire en paquet une par une avec retournement 3D, « Je sais » /
+  « À revoir », bilan et révision des ratées ; fiches mieux structurées.
+- Inclut toutes les corrections précédentes (réponse de l'IA, photo).
+- Version 1.2.1 (build 7).
 
-**Retour arrière :** la version 1.1.3 reste publiée sur GitHub et la branche
+**Retour arrière :** la 1.1.3 reste publiée et la branche
 `sauvegarde-avant-refonte-1.1.3` garde le code d'avant la refonte.
 
 **Installation :** ouvrir `FranceStudent-Android.apk` par-dessus la version
