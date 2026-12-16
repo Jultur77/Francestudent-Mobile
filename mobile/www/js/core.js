@@ -211,11 +211,14 @@ async function getAccessToken(force = false) {
 }
 
 // CapacitorHttp remplace window.fetch par un appel natif qui renvoie toute la réponse d'un coup.
-// Pour le flux SSE, utiliser le fetch d'origine si disponible, sinon le client natif.
+// Pour le flux SSE, passer par le plugin natif ChatStream (iPhone et Android) :
+// le fetch WebView part de l'origine https://localhost, que l'API refuse en
+// CORS (403 sur le préflight), donc il échouait à chaque message sur Android.
 let webStreamUnavailable = false;
 
 async function streamingFetch(url, options) {
-  if (window.Capacitor?.getPlatform?.() === 'ios') return nativeStreamingFetch(url, options);
+  const platform = window.Capacitor?.getPlatform?.();
+  if (platform === 'ios' || platform === 'android') return nativeStreamingFetch(url, options);
   const webFetch = window.CapacitorWebFetch;
   if (typeof webFetch === "function" && webFetch !== window.fetch && !webStreamUnavailable) {
     try {
@@ -236,7 +239,7 @@ async function streamingFetch(url, options) {
 async function nativeStreamingFetch(url, options) {
   const plugin = window.Capacitor.Plugins?.ChatStream;
   if (!plugin || typeof plugin.start !== 'function' || typeof plugin.read !== 'function' || typeof plugin.cancel !== 'function') {
-    throw Object.assign(new Error('Le module de réponse iPhone est indisponible. Ferme puis rouvre l’app après sa mise à jour.'), {localPlugin:true});
+    throw Object.assign(new Error('Le module de réponse natif est indisponible. Ferme puis rouvre l’app après sa mise à jour.'), {localPlugin:true});
   }
   const failure = result => Object.assign(new TypeError(result.error || 'Connexion interrompue.'), { backgrounded: result.backgrounded === true });
   const result = await plugin.start({url, method:options.method || 'POST', headers:options.headers, body:options.body});

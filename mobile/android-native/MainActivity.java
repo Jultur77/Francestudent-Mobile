@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(IDELinkVaultPlugin.class);
         registerPlugin(QRScannerPlugin.class);
         registerPlugin(FileSaverPlugin.class);
+        registerPlugin(ChatStreamPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
