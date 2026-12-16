@@ -154,10 +154,10 @@ function saveStore() {
       conversationWrite = (async () => {
         while (pendingConversations) {
           const next = pendingConversations;
-          pendingConversations = null;
-          try { await conversationTransaction("readwrite", objectStore => objectStore.put(next, "conversations")); }
-          catch { storageWarning("Impossible d’enregistrer les discussions. Vérifie le stockage disponible sur le téléphone."); }
-        }
+   pendingConversations = null;
+   try { await conversationTransaction("readwrite", objectStore => objectStore.put(next, "conversations")); }
+   catch { storageWarning("Impossible d’enregistrer les discussions. Vérifie le stockage disponible sur le téléphone."); }
+ }
       })().finally(() => { conversationWrite = null; });
     }
   }
@@ -219,11 +219,11 @@ async function fetchAccessToken() {
     const http = cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform() && cap.Plugins && cap.Plugins.CapacitorHttp;
     if (http) {
       const response = await http.request({
-        url: ORIGIN + "/api/auth/api-token",
-        method: "GET",
+ url: ORIGIN + "/api/auth/api-token",
+ method: "GET",
         headers,
         responseType: "text",
-        connectTimeout: 30000,
+ connectTimeout: 30000,
         readTimeout: 30000
       });
       status = Number(response.status) || 0;
@@ -313,7 +313,8 @@ async function nativeStreamingFetch(url, options) {
 // CapacitorHttp à partir du FormData se faisait refuser (HTTP 405) par le
 // serveur. Le plugin natif écrit le multipart directement, comme un
 // navigateur. Renvoie {status, body} ; null si le plugin est absent.
-async function nativeUpload(path, { fileName, mime, dataBase64 }, retried = false) {
+// fieldName : nom du champ multipart (« file » par défaut, « files » pour /skills).
+async function nativeUpload(path, { fileName, mime, dataBase64, fieldName = "file" }, retried = false) {
   const plugin = window.Capacitor?.Plugins?.ChatStream;
   if (window.Capacitor?.getPlatform?.() !== "android" || !plugin || typeof plugin.upload !== "function") return null;
   const token = await getAccessToken(retried);
@@ -328,10 +329,11 @@ async function nativeUpload(path, { fileName, mime, dataBase64 }, retried = fals
     },
     fileName,
     mime,
-    dataBase64
+    dataBase64,
+    fieldName
   });
   if (Number(result.status) === 401 && !retried) {
-    return nativeUpload(path, { fileName, mime, dataBase64 }, true);
+    return nativeUpload(path, { fileName, mime, dataBase64, fieldName }, true);
   }
   return { status: Number(result.status) || 0, body: String(result.body || "") };
 }

@@ -326,15 +326,15 @@ async function connectGithubMcp() {
       ];
       let lastError = null;
       for (const body of variants) {
-        try {
-          const created = await settingsApi("/mcp/servers", { method: "POST", body: JSON.stringify(body) });
+ try {
+   const created = await settingsApi("/mcp/servers", { method: "POST", body: JSON.stringify(body) });
           server = created && created.id ? created : null;
-          lastError = null;
-          break;
+   lastError = null;
+   break;
         } catch (err) {
           lastError = err;
           if (err.status && err.status !== 422 && err.status !== 400) throw err;
-        }
+ }
       }
       if (lastError) throw lastError;
       await loadMcpServers();
@@ -344,9 +344,11 @@ async function connectGithubMcp() {
     await startMcpOAuth(server.id);
   } catch (err) {
     settingsShowError(error, "Connexion GitHub impossible : " + err.message);
-    button.textContent = original;
   } finally {
     button.disabled = false;
+    // Si rien n'a réaffiché le bouton entre-temps (cas du serveur déjà ajouté),
+    // on remet son texte d'origine au lieu de rester bloqué sur « Connexion… ».
+    if (button.textContent === "Connexion…") button.textContent = original;
   }
 }
 
@@ -632,20 +634,20 @@ function readAvatarFile(file) {
     img.onload = () => {
       try {
         const size = 256;
-        const side = Math.min(img.naturalWidth, img.naturalHeight);
-        if (!side) throw new Error("Image vide");
+ const side = Math.min(img.naturalWidth, img.naturalHeight);
+ if (!side) throw new Error("Image vide");
         const sx = (img.naturalWidth - side) / 2;
         const sy = (img.naturalHeight - side) / 2;
         const canvas = document.createElement("canvas");
         canvas.width = size;
-        canvas.height = size;
+ canvas.height = size;
         const ctx = canvas.getContext("2d");
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
         resolve(canvas.toDataURL("image/jpeg", 0.85));
       } catch (error) {
-        reject(error);
+ reject(error);
       } finally {
         URL.revokeObjectURL(url);
       }
@@ -707,6 +709,31 @@ function setupAvatarControls() {
   if (typeof renderProfile === "function") renderProfile();
 }
 
+// Import d'un skill. Sur Android, le FormData envoyé via CapacitorHttp est
+// refusé (HTTP 405, voir nativeUpload dans core.js) : on passe par l'envoi natif.
+async function importAccountSkill(file) {
+  const fileName = /\.md$/i.test(file.name) ? "SKILL.md" : file.name;
+  let native = null;
+  if (typeof nativeUpload === "function" && typeof blobToBase64 === "function") {
+    native = await nativeUpload("/skills", {
+      fileName,
+      mime: file.type || (/\.md$/i.test(file.name) ? "text/markdown" : "application/octet-stream"),
+      dataBase64: await blobToBase64(file),
+      fieldName: "files"
+    });
+  }
+  if (native) {
+    if (native.status < 200 || native.status >= 300) {
+      const detail = typeof uploadErrorDetail === "function" ? uploadErrorDetail(native.body) : "";
+      throw new Error(detail || `Erreur ${native.status}`);
+    }
+    return;
+  }
+  const form = new FormData();
+  form.append("files", file, fileName);
+  await settingsApi("/skills", {method:"POST", body:form});
+}
+
 function setupSettings() {
   const modal = $("settings-modal");
   if (!modal) return;
@@ -748,8 +775,7 @@ function setupSettings() {
     const input = event.currentTarget, file = input.files?.[0]; if (!file) return;
     const list = $("account-skills-list"); input.disabled = true;
     try {
-      const form = new FormData(); form.append("files", file, /\.md$/i.test(file.name) ? "SKILL.md" : file.name);
-      await settingsApi("/skills", {method:"POST", body:form});
+      await importAccountSkill(file);
       await loadAccountSkills();
     } catch (error) { settingsNotice(list, "Import impossible : " + error.message, true); }
     finally { input.value = ""; input.disabled = false; }
