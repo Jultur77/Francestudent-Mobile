@@ -256,6 +256,116 @@ public class ChatStreamPlugin extends Plugin {
         }
     }
 
+    // Envoi de pièce jointe en natif (multipart/form-data construit ici).
+    //
+    // Pourquoi natif : l'envoi d'une photo passait par le fetch remplacé par
+    // CapacitorHttp, qui convertit le FormData en base64 puis reconstruit le
+    // multipart côté natif ; le serveur répondait HTTP 405 « The request
+    // could not be completed » sur Android alors que le même envoi marche
+    // depuis le navigateur. Ici le multipart est écrit directement, avec une
+    // longueur fixe annoncée, comme un navigateur.
+    @PluginMethod
+    public void upload(PluginCall call) {
+        String value = call.getString("url");
+        URL url;
+        try {
+            url = new URL(value == null ? "" : value);
+        } catch (Exception error) {
+            call.reject("Adresse d'envoi invalide.");
+            return;
+        }
+        String path = url.getPath() == null ? "" : url.getPath();
+        boolean allowed = "https".equals(url.getProtocol())
+            && "api.francestudent.ai".equals(url.getHost())
+            && ("/files/upload".equals(path) || "/filesv2".equals(path));
+        if (!allowed) {
+            call.reject("Adresse d'envoi invalide.");
+            return;
+        }
+        String dataBase64 = call.getString("dataBase64", "");
+        if (dataBase64 == null || dataBase64.length() > 72 * 1024 * 1024) {
+            call.reject("Fichier trop volumineux.");
+            return;
+        }
+        JSObject headers = call.getObject("headers", new JSObject());
+        String fileName = sanitizeFileName(call.getString("fileName", "fichier"));
+        String mime = call.getString("mime", "application/octet-stream");
+        if (mime == null || !mime.matches("^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$")) {
+            mime = "application/octet-stream";
+        }
+        final String mimeType = mime;
+        Thread thread = new Thread(
+            () -> runUpload(call, url, headers, fileName, mimeType, dataBase64),
+            "francestudent-upload");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private static String sanitizeFileName(String name) {
+        String clean = name == null ? "" : name.replaceAll("[\"\\\\\\r\\n]", "_").trim();
+        return clean.isEmpty() ? "fichier" : clean;
+    }
+
+    private void runUpload(PluginCall call, URL url, JSObject headers, String fileName, String mime, String dataBase64) {
+        HttpURLConnection conn = null;
+        try {
+            byte[] fileBytes = Base64.decode(dataBase64, 0);
+            String boundary = "----FranceStudentBoundary" + UUID.randomUUID().toString().replace("-", "");
+            byte[] head = ("--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"" + fileName + "\"\r\n"
+                + "Content-Type: " + mime + "\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+            byte[] tail = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(30000);
+            conn.setReadTimeout(120000);
+            conn.setRequestMethod("POST");
+            conn.setUseCaches(false);
+            conn.setInstanceFollowRedirects(false);
+            if (headers != null) {
+                Iterator<String> keys = headers.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    if ("Content-Type".equalsIgnoreCase(key) || "Content-Length".equalsIgnoreCase(key)) continue;
+                    Object headerValue = headers.opt(key);
+                    if (headerValue instanceof String) conn.setRequestProperty(key, (String) headerValue);
+                }
+            }
+            conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+            conn.setDoOutput(true);
+            conn.setFixedLengthStreamingMode(head.length + fileBytes.length + tail.length);
+            try (OutputStream output = conn.getOutputStream()) {
+                output.write(head);
+                output.write(fileBytes);
+                output.write(tail);
+                output.flush();
+            }
+            int status = conn.getResponseCode();
+            InputStream input = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            String body = "";
+            if (input != null) {
+                try (InputStream stream = input) {
+                    ByteArrayOutputStream collected = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[CHUNK_BYTES];
+                    int read;
+                    while ((read = stream.read(buffer)) != -1 && collected.size() < 1024 * 1024) {
+                        collected.write(buffer, 0, read);
+                    }
+                    body = collected.toString(StandardCharsets.UTF_8.name());
+                }
+            }
+            JSObject result = new JSObject();
+            result.put("status", status);
+            result.put("body", body);
+            call.resolve(result);
+        } catch (Exception error) {
+            String message = error.getMessage();
+            call.reject(message == null || message.isEmpty() ? "Envoi interrompu." : message);
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     @PluginMethod
     public void cancel(PluginCall call) {
         HttpURLConnection conn;

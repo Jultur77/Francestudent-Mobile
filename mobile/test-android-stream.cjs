@@ -37,5 +37,14 @@ vm.runInContext(core.slice(core.indexOf('async function streamingFetch'), core.i
   assert.match(plugin, /\/chats\/stream/, 'Le plugin doit limiter les adresses au flux de génération');
   assert.match(fs.readFileSync(__dirname + '/android-native/MainActivity.java', 'utf8'), /registerPlugin\(ChatStreamPlugin\.class\)/);
   assert.match(fs.readFileSync(__dirname + '/scripts/prepare-android.cjs', 'utf8'), /ChatStreamPlugin\.java/);
-  console.log('OK : flux Android natif (plus de fetch WebView bloqué en CORS), plugin enregistré et copié.');
+
+  // Régression : l'envoi d'une photo en FormData via CapacitorHttp se
+  // faisait refuser en HTTP 405 par le serveur sur Android. L'envoi doit
+  // passer par le multipart natif du plugin.
+  assert.match(plugin, /public void upload\(PluginCall call\)/, 'Le plugin doit exposer l’envoi natif de pièces jointes');
+  assert.match(plugin, /\/files\/upload/, 'L’envoi natif doit être limité aux adresses d’upload');
+  assert.match(plugin, /multipart\/form-data; boundary=/, 'Le plugin doit écrire le multipart lui-même');
+  const stream = fs.readFileSync(__dirname + '/www/js/stream.js', 'utf8');
+  assert.match(stream, /nativeUpload\(path/, 'postAttachment doit essayer l’envoi natif Android');
+  console.log('OK : flux Android natif (plus de fetch WebView bloqué en CORS), plugin enregistré et copié, envoi de photo natif.');
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -362,6 +362,25 @@ async function imageToJpeg(file) {
 
 async function addImageFile(file, mime) {
   const name = file.name || "image";
+  // Une photo de téléphone pèse souvent plusieurs Mo : au-delà de ~2,5 Mo,
+  // l'envoyer telle quelle est lent et fragile. La recompresser en JPEG
+  // (2048 px max, comme les formats convertis) suffit largement pour l'IA.
+  if (UPLOADABLE_IMAGES.test(mime) && file.size > 2500000) {
+    try {
+      const data = await imageToJpeg(file);
+      pendingFiles.push({
+        id: makeId(),
+        name: name.replace(/\.[^.]+$/, "") + ".jpg",
+        kind: "image",
+        mime: "image/jpeg",
+        size: Math.round(data.length * 0.75),
+        data
+      });
+      return true;
+    } catch (error) {
+      console.warn("Compression d'image impossible, envoi de l'original", error);
+    }
+  }
   if (UPLOADABLE_IMAGES.test(mime)) {
     const data = await readFileAs(file, "dataURL");
     pendingFiles.push({ id: makeId(), name, kind: "image", mime, size: file.size, data: String(data) });

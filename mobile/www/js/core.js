@@ -263,6 +263,32 @@ async function nativeStreamingFetch(url, options) {
   };
 }
 
+// Envoi de pièce jointe en natif sur Android : le multipart reconstruit par
+// CapacitorHttp à partir du FormData se faisait refuser (HTTP 405) par le
+// serveur. Le plugin natif écrit le multipart directement, comme un
+// navigateur. Renvoie {status, body} ; null si le plugin est absent.
+async function nativeUpload(path, { fileName, mime, dataBase64 }, retried = false) {
+  const plugin = window.Capacitor?.Plugins?.ChatStream;
+  if (window.Capacitor?.getPlatform?.() !== "android" || !plugin || typeof plugin.upload !== "function") return null;
+  const token = await getAccessToken(retried);
+  const result = await plugin.upload({
+    url: API_URL + path,
+    headers: {
+      Accept: "application/json",
+      Authorization: "Bearer " + token,
+      Origin: ORIGIN,
+      ...clientHeaders()
+    },
+    fileName,
+    mime,
+    dataBase64
+  });
+  if (Number(result.status) === 401 && !retried) {
+    return nativeUpload(path, { fileName, mime, dataBase64 }, true);
+  }
+  return { status: Number(result.status) || 0, body: String(result.body || "") };
+}
+
 async function apiFetch(path, { method = "GET", body, accept = "application/json", stream = false } = {}, retried = false) {
   const token = await getAccessToken(retried);
   const headers = {

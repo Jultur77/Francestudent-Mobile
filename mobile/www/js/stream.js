@@ -138,18 +138,45 @@ function uploadErrorDetail(text) {
   return raw.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
+async function blobToBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
 async function postAttachment(path, file) {
-  const form = new FormData();
-  form.append("file", await attachmentBlob(file), file.name || "fichier");
-  const response = await apiFetch(path, { method: "POST", body: form });
-  if (!response.ok) {
-    const detail = uploadErrorDetail(await response.text().catch(() => ""));
-    const error = new Error("Envoi de " + (file.name || "fichier") + " refusé par le serveur (code " + response.status + ")" + (detail ? " : " + detail : "."));
+  const blob = await attachmentBlob(file);
+  // Android : envoi natif (voir nativeUpload). Le multipart reconstruit par
+  // CapacitorHttp se faisait refuser en HTTP 405 par le serveur.
+  const native = await nativeUpload(path, {
+    fileName: file.name || "fichier",
+    mime: blob.type || file.mime || "application/octet-stream",
+    dataBase64: await blobToBase64(blob)
+  }).catch(() => null);
+  let status;
+  let text;
+  if (native) {
+    status = native.status;
+    text = native.body;
+  } else {
+    const form = new FormData();
+    form.append("file", blob, file.name || "fichier");
+    const response = await apiFetch(path, { method: "POST", body: form });
+    status = response.status;
+    text = await response.text().catch(() => "");
+  }
+  if (status < 200 || status >= 300) {
+    const detail = uploadErrorDetail(text);
+    const error = new Error("Envoi de " + (file.name || "fichier") + " refusé par le serveur (code " + status + ")" + (detail ? " : " + detail : "."));
     error.upload = true;
-    error.httpStatus = response.status;
+    error.httpStatus = status;
     throw error;
   }
-  const data = await response.json().catch(() => ({}));
+  let data = {};
+  try { data = JSON.parse(text); } catch {}
   const id = data.id || data.uuid || (data.file && (data.file.id || data.file.uuid));
   if (!id) {
     const error = new Error("Aucun identifiant reçu pour " + (file.name || "le fichier") + ".");
