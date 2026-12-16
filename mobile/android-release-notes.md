@@ -10,7 +10,7 @@ Nouveau design propre et lisible + tous les modèles d'image.
 - Bouton natif « Connecter GitHub » dans Paramètres → MCP : un toucher
   ajoute le serveur MCP officiel GitHub et lance la connexion de ton compte.
 - Mode éducation amélioré et toutes les corrections précédentes inclus.
-- Version 1.3.1 (build 13).
+- Version 1.3.2 (build 14).
 
 **Installation :** ouvrir `FranceStudent-Android.apk` par-dessus la version
 signée précédente, la mise à jour se fait normalement.

@@ -315,19 +315,28 @@ async function connectGithubMcp() {
   try {
     let server = githubMcpServer;
     if (!server) {
-      const created = await settingsApi("/mcp/servers", {
-        method: "POST",
-        body: JSON.stringify({
-          server_label: "GitHub",
-          server_description: "Dépôts, issues et pull requests GitHub",
-          server_url: GITHUB_MCP_URL,
-          auth_type: "oauth",
-          require_approval: "never",
-          defer_loading: false,
-          enabled: true
-        })
-      });
-      server = created && created.id ? created : null;
+      // Le serveur refuse certaines formes de demande (422) : on essaie
+      // les variantes, de la plus complète à la plus simple, exactement
+      // comme le formulaire manuel.
+      const variants = [
+        { server_label: "github", server_url: GITHUB_MCP_URL, require_approval: "never", enabled: true, auth_type: "oauth" },
+        { server_label: "github", server_url: "https://api.githubcopilot.com/mcp", require_approval: "never", enabled: true, auth_type: "oauth" },
+        { server_label: "github", server_url: GITHUB_MCP_URL, auth_type: "oauth" },
+        { server_label: "github", server_url: GITHUB_MCP_URL }
+      ];
+      let lastError = null;
+      for (const body of variants) {
+        try {
+          const created = await settingsApi("/mcp/servers", { method: "POST", body: JSON.stringify(body) });
+          server = created && created.id ? created : null;
+          lastError = null;
+          break;
+        } catch (err) {
+          lastError = err;
+          if (err.status && err.status !== 422 && err.status !== 400) throw err;
+        }
+      }
+      if (lastError) throw lastError;
       await loadMcpServers();
       server = server || githubMcpServer;
     }
