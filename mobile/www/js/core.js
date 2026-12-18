@@ -5,7 +5,7 @@ const ORIGIN = "https://ia.francestudent.org";
 const CLIENT_PLATFORM = "web_fs_ai";
 const CLIENT_VERSION = "4005601";
 const DEFAULT_AGENT_ID = -1002;
-const SESSION_COOKIE = "__Secure-authjs.session-token";
+const SESSION_COOKIE = "next-auth.session-token";
 const STORE_KEY = "fs-chat-state";
 const TOKEN_MARGIN_MS = 60000;
 
