@@ -244,10 +244,18 @@ async function submitForm(session, form, body, referer, stop) {
   return followRedirects(session, response, stop);
 }
 
+function sessionCookieValue(jar) {
+  if (jar.has(SESSION_COOKIE)) return jar.get(SESSION_COOKIE);
+  // Auth.js découpe les gros cookies de session en .0, .1, …
+  const chunks = [];
+  for (let i = 0; jar.has(SESSION_COOKIE + "." + i); i++) chunks.push(jar.get(SESSION_COOKIE + "." + i));
+  return chunks.length ? chunks.join("") : "";
+}
+
 async function loginWithPassword(email, password) {
   const session = createLoginSession();
   const jar = session.jarFor(new URL(ORIGIN).host);
-  const stop = () => jar.has(SESSION_COOKIE);
+  const stop = () => Boolean(sessionCookieValue(jar));
 
   const authorizeUrl = await startOAuth(session);
   let response = await followRedirects(session, await session.request(authorizeUrl), stop);
@@ -289,7 +297,7 @@ async function loginWithPassword(email, password) {
   }
 
   if (!stop()) throw authError("Connexion incomplète : le cookie de session n'a pas été reçu.");
-  return jar.get(SESSION_COOKIE);
+  return sessionCookieValue(jar);
 }
 
 async function activateSession(session) {
