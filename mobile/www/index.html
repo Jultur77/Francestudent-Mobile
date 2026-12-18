@@ -6,27 +6,10 @@
   <meta name="theme-color" content="#212121" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <title>FranceStudent Chat</title>
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="modern.css">
-  <link rel="stylesheet" href="image-gen.css">
-<link rel="stylesheet" href="quiz.css">
-  <link rel="stylesheet" href="media.css">
-  <link rel="stylesheet" href="settings.css">
-  <link rel="stylesheet" href="design.css">
-  <link rel="stylesheet" href="design-layout.css">
-  <link rel="stylesheet" href="design-components.css">
-  <link rel="stylesheet" href="design-clean.css">
-  <link rel="stylesheet" href="design-align.css">
-  <link rel="stylesheet" href="motion.css">
-  <link rel="stylesheet" href="projects-activity.css">
-  <link rel="stylesheet" href="settings-align.css">
-  <link rel="stylesheet" href="composer-layout.css">
-  <link rel="stylesheet" href="ios-compat.css">
-  <link rel="stylesheet" href="ide-link.css">
-  <link rel="stylesheet" href="redesign.css">
   <link rel="stylesheet" href="katex/katex.min.css">
-  <!-- Refonte inspirée de ChatGPT : doit rester la DERNIÈRE feuille de style -->
-  <link rel="stylesheet" href="chatgpt.css">
+  <link rel="stylesheet" href="ide-link.css">
+  <!-- Feuille de style unique de l'application : doit rester la DERNIÈRE -->
+  <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <div id="startup-screen" class="startup-screen" role="status" aria-live="polite" aria-label="Chargement du chat">
@@ -140,7 +123,7 @@
                     </button>
                     <div id="settings-image-models" class="popover model-menu default-model-menu hidden" role="listbox" aria-label="Modèle de génération d'images"></div>
                   </div>
-                  <details class="settings-hint"><summary>Diagnostic des modèles d'image</summary><pre id="image-models-debug" style="white-space:pre-wrap;word-break:break-word;font-size:11px">Chargement…</pre></details>
+                  <details class="settings-hint" hidden><summary>Diagnostic des modèles d'image</summary><pre id="image-models-debug" style="white-space:pre-wrap;word-break:break-word;font-size:11px">Chargement…</pre></details>
           </div>
                   <div class="general-section">
                     <h3 class="settings-section-title">Outils</h3>
@@ -209,7 +192,7 @@
                     <div class="settings-head-actions"><button id="mcp-add" type="button" class="settings-icon-btn" aria-label="Ajouter MCP" title="Ajouter MCP">+</button><button type="button" id="mcp-refresh" class="settings-icon-btn" aria-label="Actualiser les serveurs MCP" title="Actualiser"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
                   </div>
                   <div class="github-connect-card">
-                    <div class="github-connect-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.28.41.36.78 1.05.78 2.12v3.14c0 .3.2.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg></div>
+                    <div class="github-connect-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.350.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.28.41.36.78 1.05.78 2.12v3.14c0 .3.2.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg></div>
                     <div class="github-connect-text">
                       <strong>GitHub</strong>
                       <span id="github-connect-status">Connecte ton compte GitHub en un toucher. L'assistant pourra lire et travailler sur tes dépôts, issues et pull requests.</span>

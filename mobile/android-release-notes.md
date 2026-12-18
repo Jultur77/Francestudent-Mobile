@@ -1,22 +1,13 @@
-Nouveau design inspiré de ChatGPT + 16 corrections de bugs.
+### Nouveau design complet
 
-- Refonte complète du design : fond sombre gris neutre (ou blanc en thème
-  clair), messages de l'utilisateur en bulle, réponses en texte libre,
-  zone de saisie en capsule avec bouton d'envoi rond, barre latérale
-  épurée et bouton « Nouvelle discussion » en haut à droite.
-- Le bouton Stop arrête enfin la réponse en cours, y compris sur le tout
-  premier message d'une conversation.
-- Les conversations supprimées ne réapparaissent plus après la
-  synchronisation.
-- La dernière image générée n'est plus renvoyée avec chaque message.
-- Ouverture des Paramètres beaucoup plus rapide, et plus de faux modèles
-  dans la liste des modèles d'image.
-- Sur téléphone, Entrée va à la ligne ; l'envoi se fait avec le bouton.
-- Import de skills corrigé sur Android, bouton « Connecter GitHub » qui ne
-  reste plus bloqué, icône d'épingle réparée.
-- Meilleure compatibilité avec les anciennes versions d'Android.
-- Le texte de diagnostic n'apparaît plus dans les conversations.
-- Version 1.4.0 (build 15).
+L'application a été entièrement redessinée, sur le modèle de l'application mobile ChatGPT :
 
-**Installation :** ouvrir `FranceStudent-Android.apk` par-dessus la version
-signée précédente, la mise à jour se fait normalement.
+- **Conversation** : tes messages dans une bulle grise à droite, les réponses en texte libre, un point animé pendant l'écriture et des actions en icônes (copier, régénérer, 👍 👎).
+- **Zone de saisie** : une capsule arrondie avec le bouton +, le micro et le bouton d'envoi qui n'apparaît que lorsque tu as écrit quelque chose.
+- **Menu +** : une feuille en bas de l'écran avec Caméra, Photos et Fichiers en grandes tuiles, puis Recherche web, Image et Mode étudiant.
+- **Barre latérale** : recherche en haut, historique groupé par date, sans logos de modèle.
+- **Paramètres** : en plein écran sur téléphone, avec des onglets en pastilles.
+- **Bibliothèque, projets, aperçus de documents, quiz et cartes mémoire** : redessinés avec le même style.
+- Thèmes clair et sombre retravaillés.
+
+Toute l'apparence est maintenant dans un seul fichier de style, au lieu de 19.
