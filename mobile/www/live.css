@@ -1,0 +1,337 @@
+/* =========================================================================
+   France Student — animations en direct (version 1.5.1)
+   Chargé par js/assistant.js, après app.css.
+
+   1. Recherche web (statut en direct)
+   2. Génération d'image (pourcentage estimé)
+   3. Mode étudiant (création, quiz, cartes mémoire)
+   4. Animations (keyframes) et mouvements réduits
+   ========================================================================= */
+
+/* ---------- 1. Recherche web ---------- */
+
+/* Pendant la recherche, le statut remplace le point d'attente. */
+.message .bubble.pending.fs-quiet { display: none; }
+
+.fs-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  max-width: 100%;
+  margin: 2px 0 10px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9rem;
+  line-height: 1.3;
+  animation: fs-status-in 0.32s var(--ease) backwards;
+}
+.fs-status.is-leaving { animation: fs-status-out 0.2s ease-in forwards; }
+
+.fs-status-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--brand);
+}
+.fs-status-icon svg { width: 16px; height: 16px; animation: fs-globe 2.4s ease-in-out infinite; }
+.fs-status-ring {
+  position: absolute;
+  inset: -2px;
+  border: 2px solid transparent;
+  border-top-color: var(--brand);
+  border-right-color: var(--brand);
+  border-radius: 50%;
+  animation: fs-spin 0.9s linear infinite;
+}
+.fs-status.is-reading .fs-status-ring { opacity: 0.55; animation-duration: 1.6s; }
+
+.fs-status-text { display: flex; flex-direction: column; min-width: 0; }
+.fs-status-label {
+  font-weight: 600;
+  white-space: nowrap;
+  background: linear-gradient(90deg, var(--faint) 0%, var(--text) 45%, var(--faint) 90%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fs-shimmer 1.8s linear infinite;
+}
+.fs-status-detail {
+  max-width: 60vw;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fs-status-detail:empty { display: none; }
+.fs-status-favs { display: inline-flex; align-items: center; flex-shrink: 0; }
+.fs-status-favs:empty { display: none; }
+.fs-status-favs .source-icon { width: 20px; height: 20px; animation: fs-pop 0.3s var(--ease) backwards; }
+.fs-status-favs .source-icon + .source-icon { margin-left: -6px; }
+.fs-status-favs .source-icon:nth-child(2) { animation-delay: 0.06s; }
+.fs-status-favs .source-icon:nth-child(3) { animation-delay: 0.12s; }
+.fs-status-favs .source-icon:nth-child(4) { animation-delay: 0.18s; }
+
+/* Le bloc des sources apparaît en douceur quand la réponse commence. */
+.sources-container { animation: fs-rise 0.3s var(--ease) backwards; }
+
+/* ---------- 2. Génération d'image ---------- */
+.generated-images figure.generated-image.fs-imggen {
+  position: relative;
+  display: block;
+  width: min(420px, 100%);
+  height: auto;
+  min-height: 220px;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--surface);
+  animation: fs-fade-in 0.3s ease-out backwards;
+}
+@supports not (aspect-ratio: 1 / 1) {
+  .generated-images figure.generated-image.fs-imggen { height: 300px; }
+}
+.generated-images figure.generated-image.fs-imggen.is-done { animation: fs-done 0.38s ease-out; }
+
+/* Aperçu partiel flou envoyé par certains modèles pendant la création. */
+.fs-imggen-preview {
+  position: absolute;
+  inset: -24px;
+  background-position: center;
+  background-size: cover;
+  filter: blur(var(--blur, 18px)) saturate(1.1);
+  opacity: 0;
+  transform: scale(1.06);
+  transition: opacity 0.5s ease, filter 0.8s ease;
+}
+.fs-imggen.has-preview .fs-imggen-preview { opacity: 1; }
+
+.fs-imggen-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, var(--hover) 50%, transparent 70%);
+  background-size: 250% 100%;
+  animation: fs-sweep 2s linear infinite;
+}
+
+.fs-imggen-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 24px 24px;
+  color: var(--muted);
+  transition: opacity 0.4s ease;
+}
+.fs-imggen.has-preview .fs-imggen-center { opacity: 0; }
+.fs-imggen-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 20px;
+  background: var(--bg);
+  color: var(--text);
+  animation: fs-breathe 2s ease-in-out infinite;
+}
+.fs-imggen-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+  background: linear-gradient(90deg, var(--faint) 0%, var(--text) 45%, var(--faint) 90%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fs-shimmer 1.8s linear infinite;
+}
+
+/* Pourcentage en bas à droite */
+.fs-imggen-pct {
+  position: absolute;
+  right: 12px;
+  bottom: 14px;
+  z-index: 2;
+  min-width: 52px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.fs-imggen-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: block;
+  height: 4px;
+  background: var(--active);
+}
+.fs-imggen-track > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 0 999px 999px 0;
+  background: var(--brand);
+  transition: width 0.4s ease-out, background-color 0.3s;
+}
+.fs-imggen.is-done .fs-imggen-track > span { background: var(--success); }
+.fs-imggen.is-done .fs-imggen-pct { background: var(--success); }
+
+/* ---------- 3. Mode étudiant ---------- */
+.bubble.streaming > .fs-study-loading:last-child::after { display: none; }
+
+.fs-study-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 4px 0 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  animation: fs-rise 0.35s var(--ease) backwards;
+}
+.fs-study-head { display: flex; align-items: center; gap: 10px; }
+.fs-study-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.fs-study-icon svg { animation: fs-breathe 1.8s ease-in-out infinite; }
+.fs-study-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  background: linear-gradient(90deg, var(--faint) 0%, var(--text) 45%, var(--faint) 90%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fs-shimmer 1.8s linear infinite;
+}
+.fs-study-count { flex-shrink: 0; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.fs-study-bar { position: relative; height: 6px; overflow: hidden; border-radius: 999px; background: var(--active); }
+.fs-study-bar > span {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--brand);
+  transition: width 0.5s var(--ease);
+}
+.fs-study-bar > span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: fs-sweep-x 1.3s linear infinite;
+}
+
+/* Squelette du quiz : une question et quatre propositions */
+.fs-study-skeleton { display: flex; flex-direction: column; gap: 8px; }
+.fs-study-skeleton i {
+  display: block;
+  height: 38px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, var(--hover) 0%, var(--active) 50%, var(--hover) 100%);
+  background-size: 200% 100%;
+  animation: fs-shimmer 1.4s ease-in-out infinite;
+}
+.fs-study-skeleton i:first-child { width: 72%; height: 14px; margin: 2px 0 4px; border-radius: 6px; }
+.fs-study-skeleton i:nth-child(2) { animation-delay: 0.1s; }
+.fs-study-skeleton i:nth-child(3) { animation-delay: 0.2s; }
+.fs-study-skeleton i:nth-child(4) { animation-delay: 0.3s; }
+.fs-study-skeleton i:nth-child(5) { animation-delay: 0.4s; }
+
+/* Squelette des cartes : un petit paquet qui flotte */
+.fs-study-deck { position: relative; height: 124px; margin: 4px 8px 10px; }
+.fs-study-deck i { position: absolute; inset: 0; display: block; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
+.fs-study-deck i:nth-child(1) { opacity: 0.45; transform: translateY(12px) scale(0.9); }
+.fs-study-deck i:nth-child(2) { opacity: 0.7; transform: translateY(6px) scale(0.95); }
+.fs-study-deck i:nth-child(3) {
+  background: linear-gradient(100deg, var(--bg) 30%, var(--surface-2) 50%, var(--bg) 70%);
+  background-size: 220% 100%;
+  animation: fs-shimmer 1.6s linear infinite, fs-card-float 2.4s ease-in-out infinite;
+}
+
+/* Quiz : entrée, propositions, explications, score */
+.quiz-block, .cards-block { animation: fs-rise 0.45s var(--ease) backwards; }
+.quiz-block .quiz-q { animation: fs-rise 0.4s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 45ms + 80ms); }
+.quiz-progress span { transition: width 0.45s var(--ease); }
+.quiz-choice { transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.12s; }
+.quiz-choice:active:not(:disabled) { transform: scale(0.98); }
+.quiz-choice.correct { animation: fs-correct 0.42s var(--ease); }
+.quiz-choice.wrong { animation: fs-shake 0.42s ease-in-out; }
+.quiz-feedback:not([hidden]) { animation: fs-rise 0.3s var(--ease) backwards; }
+.quiz-result:not([hidden]) { animation: fs-pop-in 0.45s var(--ease) backwards; }
+.quiz-score.fs-bump { display: inline-block; animation: fs-bump 0.35s var(--ease); }
+
+/* Cartes mémoire : nouvelle carte, boutons, bilan */
+.fc-stage .flashcard { animation: fs-card-in 0.38s var(--ease) backwards; }
+.cards-block[data-dir="know"] .fc-stage .flashcard { animation-name: fs-card-in-right; }
+.cards-block[data-dir="review"] .fc-stage .flashcard { animation-name: fs-card-in-left; }
+.fc-inner { transition: transform 0.55s var(--ease); }
+.fc-actions:not([hidden]) { animation: fs-rise 0.25s var(--ease) backwards; }
+.fc-result:not([hidden]) { animation: fs-pop-in 0.45s var(--ease) backwards; }
+
+/* ---------- 4. Animations ---------- */
+@keyframes fs-spin { to { transform: rotate(360deg); } }
+@keyframes fs-shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+@keyframes fs-sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes fs-sweep-x { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes fs-globe { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-14deg) scale(1.06); } }
+@keyframes fs-breathe { 0%, 100% { opacity: 0.85; transform: scale(1); } 50% { opacity: 1; transform: scale(1.08); } }
+@keyframes fs-status-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes fs-status-out { to { opacity: 0; transform: translateY(-4px) scale(0.97); } }
+@keyframes fs-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fs-done { 0% { transform: scale(1); } 50% { transform: scale(1.015); } 100% { transform: scale(1); } }
+@keyframes fs-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes fs-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
+@keyframes fs-pop-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes fs-correct { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
+@keyframes fs-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+@keyframes fs-bump { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes fs-card-in { from { opacity: 0; transform: translateY(14px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes fs-card-in-right { from { opacity: 0; transform: translateX(40px) rotate(3deg); } to { opacity: 1; transform: none; } }
+@keyframes fs-card-in-left { from { opacity: 0; transform: translateX(-40px) rotate(-3deg); } to { opacity: 1; transform: none; } }
+@keyframes fs-card-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+/* Mouvements réduits : on garde les indicateurs d'attente, on coupe les effets d'entrée. */
+@media (prefers-reduced-motion: reduce) {
+  .fs-status, .fs-status-favs .source-icon, .sources-container, .generated-images figure.generated-image.fs-imggen,
+  .fs-study-loading, .quiz-block, .cards-block, .quiz-block .quiz-q, .quiz-choice.correct, .quiz-choice.wrong,
+  .quiz-feedback, .quiz-result, .quiz-score.fs-bump, .fc-stage .flashcard, .fc-actions, .fc-result {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+  }
+}

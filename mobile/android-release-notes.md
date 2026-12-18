@@ -1,13 +1,11 @@
-### Nouveau design complet
+### Animations en direct
 
-L'application a été entièrement redessinée, sur le modèle de l'application mobile ChatGPT :
+- **Recherche sur le web** : quand l'IA cherche sur Internet, un statut animé « Recherche sur le web » s'affiche avec la recherche en cours et les sites trouvés, puis « Lecture des résultats ». Il apparaît aussi quand l'IA décide seule de chercher, même au milieu d'une réponse.
+- **Génération d'image** : une nouvelle carte de création affiche un pourcentage en bas à droite et une barre de progression. Le pourcentage est une estimation (temps écoulé, durée habituelle de tes images et étapes envoyées par le serveur) ; il passe à 100 % quand l'image arrive. Si le modèle envoie des aperçus, l'image apparaît floue puis de plus en plus nette.
+- **Mode étudiant** : nouvel écran de création du quiz et des cartes mémoire (nombre de questions déjà rédigées, barre de progression), questions qui apparaissent en cascade, animation pour une bonne ou une mauvaise réponse, score animé et cartes qui glissent.
 
-- **Conversation** : tes messages dans une bulle grise à droite, les réponses en texte libre, un point animé pendant l'écriture et des actions en icônes (copier, régénérer, 👍 👎).
-- **Zone de saisie** : une capsule arrondie avec le bouton +, le micro et le bouton d'envoi qui n'apparaît que lorsque tu as écrit quelque chose.
-- **Menu +** : une feuille en bas de l'écran avec Caméra, Photos et Fichiers en grandes tuiles, puis Recherche web, Image et Mode étudiant.
-- **Barre latérale** : recherche en haut, historique groupé par date, sans logos de modèle.
-- **Paramètres** : en plein écran sur téléphone, avec des onglets en pastilles.
-- **Bibliothèque, projets, aperçus de documents, quiz et cartes mémoire** : redessinés avec le même style.
-- Thèmes clair et sombre retravaillés.
+### Corrections
 
-Toute l'apparence est maintenant dans un seul fichier de style, au lieu de 19.
+- Les animations du quiz ne redémarrent plus en boucle pendant sa création.
+- Une réponse cochée dans un quiz pendant que l'IA écrit encore n'est plus effacée.
+- Le logo ChatGPT est de retour à côté des modèles OpenAI.
