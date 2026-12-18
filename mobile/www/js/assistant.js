@@ -310,13 +310,9 @@ async function runAssistant(conversation, text, images = [], resume = false) {
       if (found.length) sources = found;
     }
     renderSources(false);
-    let emptyText = "*Réponse vide.*";
-    if (!answer && !generatedImages.length && !stopRequested) {
-      // Diagnostic : liste des événements reçus du serveur (voir stream.js).
-      const log = typeof window !== "undefined" && Array.isArray(window.__lastStreamLog) ? window.__lastStreamLog.join(" → ").replace(/`/g, "'").slice(-1500) : "";
-      emptyText = store.imageMode === true ? "*Aucune image reçue du serveur.*" : "*Réponse vide.*";
-      if (log) emptyText += "\n\nÉvénements reçus : `" + log + "`";
-    }
+    // Le détail technique d'une réponse vide est écrit dans la console (stream.js),
+    // pas dans la conversation.
+    const emptyText = store.imageMode === true ? "*Aucune image reçue du serveur.*" : "*Réponse vide.*";
     const content = answer || (generatedImages.length ? "" : stopRequested ? "*Génération arrêtée.*" : emptyText);
     bubble.innerHTML = renderMarkdown(content);
     bubble.classList.toggle("image-only", !content && generatedImages.length > 0);

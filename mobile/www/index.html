@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#212121">
+  <meta name="theme-color" content="#212121" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <title>FranceStudent Chat</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="modern.css">
@@ -24,6 +25,8 @@
   <link rel="stylesheet" href="ide-link.css">
   <link rel="stylesheet" href="redesign.css">
   <link rel="stylesheet" href="katex/katex.min.css">
+  <!-- Refonte inspirée de ChatGPT : doit rester la DERNIÈRE feuille de style -->
+  <link rel="stylesheet" href="chatgpt.css">
 </head>
 <body>
   <div id="startup-screen" class="startup-screen" role="status" aria-live="polite" aria-label="Chargement du chat">
@@ -57,12 +60,12 @@
     <aside id="sidebar" class="sidebar" aria-label="Conversations">
       <div class="sidebar-brand">
         <img src="image.png" class="brand-logo" alt="">
-        <span class="brand-name">FRANCE STUDENT</span>
+        <span class="brand-name">France Student</span>
  <span class="brand-badge">BETA</span>
  <button id="sidebar-collapse" class="icon-button brand-collapse" type="button" aria-label="Masquer la barre latérale" title="Masquer la barre latérale"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
       </div>
       <div class="sidebar-top side-nav">
- <button id="new-chat" class="side-nav-item" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nouvelle discussion</span></button>
+ <button id="new-chat" class="side-nav-item" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M17.6 3.6a2 2 0 0 1 2.8 2.8L12 14.8l-3.5.7.7-3.5z"/></svg><span>Nouvelle discussion</span></button>
  <label class="side-nav-item search-box"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="search-input" type="search" placeholder="Rechercher" autocomplete="off" spellcheck="false" aria-label="Rechercher dans les conversations"></label>
       </div>
       <button id="projects-open" class="side-nav-item" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M7 10h10v7H7z"/></svg><span>Projets</span></button>
@@ -267,7 +270,7 @@
 
     <main class="main">
       <header class="topbar">
-        <button id="menu-toggle" class="icon-button" type="button" aria-label="Afficher la barre latérale" title="Afficher la barre latérale"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <button id="menu-toggle" class="icon-button" type="button" aria-label="Afficher la barre latérale" title="Afficher la barre latérale"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h10"/></svg></button>
         <div class="model-picker">
           <button id="model-button" class="model-button" type="button" aria-haspopup="listbox" aria-expanded="false" title="Choisir le modèle">
             <span id="model-logo" class="model-logo" aria-hidden="true"></span>
@@ -278,7 +281,7 @@
         </div>
         <select id="model-select" class="hidden" aria-hidden="true" tabindex="-1"></select>
         <span class="topbar-spacer"></span>
-        
+        <button id="topbar-new-chat" class="icon-button topbar-new-chat" type="button" aria-label="Nouvelle discussion" title="Nouvelle discussion" onclick="document.getElementById('new-chat').click()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M17.6 3.6a2 2 0 0 1 2.8 2.8L12 14.8l-3.5.7.7-3.5z"/></svg></button>
       </header>
 
       <div class="chat-area">

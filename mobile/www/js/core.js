@@ -1,5 +1,35 @@
 "use strict";
 
+// Compatibilité avec les anciens WebView Android (Chrome < 97) : sans ces
+// fonctions, la reprise d'une réponse plantait sans message.
+(function addPolyfills() {
+  const define = (target, name, value) => {
+    if (!target[name]) Object.defineProperty(target, name, { value, configurable: true, writable: true });
+  };
+  const relativeIndex = (length, n) => {
+    n = Math.trunc(Number(n)) || 0;
+    return n < 0 ? n + length : n;
+  };
+  define(Array.prototype, "findLastIndex", function (predicate, thisArg) {
+    for (let i = this.length - 1; i >= 0; i--) if (predicate.call(thisArg, this[i], i, this)) return i;
+    return -1;
+  });
+  define(Array.prototype, "findLast", function (predicate, thisArg) {
+    for (let i = this.length - 1; i >= 0; i--) if (predicate.call(thisArg, this[i], i, this)) return this[i];
+    return undefined;
+  });
+  define(Array.prototype, "at", function (n) {
+    const i = relativeIndex(this.length, n);
+    return i < 0 || i >= this.length ? undefined : this[i];
+  });
+  define(String.prototype, "at", function (n) {
+    const s = String(this);
+    const i = relativeIndex(s.length, n);
+    return i < 0 || i >= s.length ? undefined : s[i];
+  });
+  define(Object, "hasOwn", (object, key) => Object.prototype.hasOwnProperty.call(object, key));
+})();
+
 const API_URL = "https://api.francestudent.ai";
 const ORIGIN = "https://ia.francestudent.org";
 const CLIENT_PLATFORM = "web_fs_ai";
@@ -44,9 +74,19 @@ function loadStore() {
     imageMode: saved.imageMode === true,
     powerpointMode: false,
     imageTool: saved.imageTool !== false,
+    // Ces deux marqueurs étaient enregistrés mais jamais relus : l'app
+    // refaisait les mêmes requêtes à chaque lancement.
+    fileInstrSynced: saved.fileInstrSynced,
+    imageToolSynced: saved.imageToolSynced,
     studyMode: ["fiches", "quiz", "cartes"].includes(saved.studyMode) ? saved.studyMode : "",
     imageModel: typeof saved.imageModel === "string" && saved.imageModel ? saved.imageModel : "gpt-image-2.5-flare",
-    imageModelsCache: Array.isArray(saved.imageModelsCache) ? saved.imageModelsCache.filter(m => m && typeof m.id === "string") : [],
+    // L'ancien cache pouvait contenir de faux modèles (URL d'images, etc.) : on le vide.
+    imageModelsCache: [],
+    // Conversations supprimées sur le téléphone dont la suppression n'a pas
+    // encore été confirmée par le serveur : la synchronisation ne doit pas les ramener.
+    deletedChatIds: Array.isArray(saved.deletedChatIds)
+      ? saved.deletedChatIds.filter(id => typeof id === "string" || typeof id === "number").slice(-200)
+      : [],
     theme: ["light", "dark"].includes(saved.theme) ? saved.theme : "system",
     profile: saved.profile && typeof saved.profile === "object" ? saved.profile : null,
     avatar: typeof saved.avatar === "string" && /^data:image\//i.test(saved.avatar) ? saved.avatar : "",
@@ -114,10 +154,10 @@ function saveStore() {
       conversationWrite = (async () => {
         while (pendingConversations) {
           const next = pendingConversations;
-          pendingConversations = null;
-          try { await conversationTransaction("readwrite", objectStore => objectStore.put(next, "conversations")); }
-          catch { storageWarning("Impossible d’enregistrer les discussions. Vérifie le stockage disponible sur le téléphone."); }
-        }
+   pendingConversations = null;
+   try { await conversationTransaction("readwrite", objectStore => objectStore.put(next, "conversations")); }
+   catch { storageWarning("Impossible d’enregistrer les discussions. Vérifie le stockage disponible sur le téléphone."); }
+ }
       })().finally(() => { conversationWrite = null; });
     }
   }
@@ -150,10 +190,21 @@ function clientHeaders() {
   };
 }
 
+// Au démarrage, plusieurs fonctions (agents, profil, synchro, quota) demandent
+// un jeton en même temps : on partage une seule requête au lieu d'en lancer plusieurs.
+let tokenRequest = null;
+
 async function getAccessToken(force = false) {
   if (!force && auth.accessToken && auth.expiresAt - Date.now() > TOKEN_MARGIN_MS) {
     return auth.accessToken;
   }
+  if (!tokenRequest) {
+    tokenRequest = fetchAccessToken().finally(() => { tokenRequest = null; });
+  }
+  return tokenRequest;
+}
+
+async function fetchAccessToken() {
   if (!store.session) throw authError("Aucune session : colle ton cookie de session.");
 
   const headers = {
@@ -168,11 +219,11 @@ async function getAccessToken(force = false) {
     const http = cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform() && cap.Plugins && cap.Plugins.CapacitorHttp;
     if (http) {
       const response = await http.request({
-        url: ORIGIN + "/api/auth/api-token",
-        method: "GET",
+ url: ORIGIN + "/api/auth/api-token",
+ method: "GET",
         headers,
         responseType: "text",
-        connectTimeout: 30000,
+ connectTimeout: 30000,
         readTimeout: 30000
       });
       status = Number(response.status) || 0;
@@ -215,24 +266,18 @@ async function getAccessToken(force = false) {
 // Pour le flux SSE, passer par le plugin natif ChatStream (iPhone et Android) :
 // le fetch WebView part de l'origine https://localhost, que l'API refuse en
 // CORS (403 sur le préflight), donc il échouait à chaque message sur Android.
-let webStreamUnavailable = false;
-
 async function streamingFetch(url, options) {
   const platform = window.Capacitor?.getPlatform?.();
   if (platform === 'ios' || platform === 'android') return nativeStreamingFetch(url, options);
   const webFetch = window.CapacitorWebFetch;
-  if (typeof webFetch === "function" && webFetch !== window.fetch && !webStreamUnavailable) {
-    try {
-      const headers = { ...options.headers };
-      for (const name of ["User-Agent", "Origin", "Referer", "Cookie"]) delete headers[name];
-      const response = await webFetch(url, { ...options, headers });
-      if (response.status !== 0) return response;
-      throw new TypeError("Flux direct interrompu.");
-    } catch (error) {
-      // Un POST peut déjà avoir été accepté : ne pas lancer une seconde génération.
-      throw error;
-    }
-    webStreamUnavailable = true;
+  if (typeof webFetch === "function" && webFetch !== window.fetch) {
+    const headers = { ...options.headers };
+    for (const name of ["User-Agent", "Origin", "Referer", "Cookie"]) delete headers[name];
+    const response = await webFetch(url, { ...options, headers });
+    // Un POST peut déjà avoir été accepté : en cas d'échec on ne relance pas
+    // une seconde génération, on remonte l'erreur.
+    if (response.status === 0) throw new TypeError("Flux direct interrompu.");
+    return response;
   }
   return fetch(url, options);
 }
@@ -268,7 +313,8 @@ async function nativeStreamingFetch(url, options) {
 // CapacitorHttp à partir du FormData se faisait refuser (HTTP 405) par le
 // serveur. Le plugin natif écrit le multipart directement, comme un
 // navigateur. Renvoie {status, body} ; null si le plugin est absent.
-async function nativeUpload(path, { fileName, mime, dataBase64 }, retried = false) {
+// fieldName : nom du champ multipart (« file » par défaut, « files » pour /skills).
+async function nativeUpload(path, { fileName, mime, dataBase64, fieldName = "file" }, retried = false) {
   const plugin = window.Capacitor?.Plugins?.ChatStream;
   if (window.Capacitor?.getPlatform?.() !== "android" || !plugin || typeof plugin.upload !== "function") return null;
   const token = await getAccessToken(retried);
@@ -283,10 +329,11 @@ async function nativeUpload(path, { fileName, mime, dataBase64 }, retried = fals
     },
     fileName,
     mime,
-    dataBase64
+    dataBase64,
+    fieldName
   });
   if (Number(result.status) === 401 && !retried) {
-    return nativeUpload(path, { fileName, mime, dataBase64 }, true);
+    return nativeUpload(path, { fileName, mime, dataBase64, fieldName }, true);
   }
   return { status: Number(result.status) || 0, body: String(result.body || "") };
 }
@@ -308,4 +355,3 @@ async function apiFetch(path, { method = "GET", body, accept = "application/json
   }
   return response;
 }
-

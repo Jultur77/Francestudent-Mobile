@@ -183,8 +183,15 @@ function bindEvents() {
   for (const inputId of ["photo-input", "file-input", "camera-input"]) {
     $(inputId).addEventListener("change", async event => {
       const input = event.target;
-      await addFiles(input.files);
-      input.value = "";
+      // Toujours vider le sélecteur, même si la lecture échoue :
+      // sinon on ne peut plus choisir deux fois le même fichier.
+      try {
+        await addFiles(input.files);
+      } catch (error) {
+        console.warn("Ajout de fichier impossible", error);
+      } finally {
+        input.value = "";
+      }
     });
   }
   $("attachments").addEventListener("click", event => {
@@ -226,10 +233,12 @@ function bindEvents() {
     }
   });
   prompt.addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-      event.preventDefault();
-      if (!busy) sendMessage();
-    }
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    // Sur écran tactile, il n'y a pas de Maj+Entrée : Entrée fait donc un
+    // retour à la ligne et l'envoi se fait avec le bouton.
+    if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) return;
+    event.preventDefault();
+    if (!busy) sendMessage();
   });
 }
 
