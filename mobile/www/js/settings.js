@@ -278,11 +278,67 @@ async function loadMcpServers() {
   }
 }
 
+// ---------- Connexion GitHub par jeton ----------
+// Le serveur MCP de GitHub (Copilot) refuse la connexion OAuth lancée par une
+// application tierce (erreur 422 « Unprocessable Entity »). On utilise donc un
+// jeton d'accès personnel : l'utilisateur le colle dans la carte GitHub, l'app
+// crée (ou remplace) le serveur « github » avec ce jeton, puis récupère les outils.
+// Le jeton est envoyé au compte France Student ; il n'est jamais gardé sur l'appareil.
+
 const GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/";
+const GITHUB_TOKEN_PAGE = "https://github.com/settings/personal-access-tokens/new";
 let githubMcpServer = null;
 
 function isGithubMcp(server) {
   return /github/i.test(String(server.server_label || "")) || /githubcopilot\.com/i.test(String(server.server_url || ""));
+}
+
+function githubToolCount(server) {
+  return server && Array.isArray(server.available_tools) ? server.available_tools.length : 0;
+}
+
+// « Connecté » seulement si un jeton est réellement enregistré, ou si le statut
+// OAuth indique explicitement une connexion (not_connected n'en est pas une).
+function githubIsConnected(server) {
+  if (!server) return false;
+  if (server.has_authorization) return true;
+  if (server.auth_type === "bearer" && githubToolCount(server) > 0) return true;
+  const status = String(server.oauth_status || "").trim().toLowerCase();
+  return /^(connected|authorized|authorised|active|valid|ok|success|completed)$/.test(status);
+}
+
+function githubTokenForm() {
+  let form = $("github-token-form");
+  if (form) return form;
+  form = settingsEl("form", "settings-form github-token-form");
+  form.id = "github-token-form";
+  form.noValidate = true;
+  form.style.marginTop = "12px";
+  const label = settingsEl("label", "settings-label", "Jeton GitHub");
+  const input = settingsEl("input", "settings-input");
+  input.id = "github-token-input";
+  input.type = "password";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.placeholder = "github_pat_…";
+  input.setAttribute("autocapitalize", "off");
+  input.setAttribute("autocorrect", "off");
+  label.append(input);
+  const help = settingsEl("p", "settings-hint", "Crée un jeton sur GitHub (droits Contents, Pull requests et Issues en lecture et écriture), colle-le ici et touche Connecter. Il est envoyé à ton compte France Student et n'est pas gardé sur le téléphone.");
+  const create = settingsButton("Créer un jeton sur GitHub ↗", "", () => {
+    window.open(GITHUB_TOKEN_PAGE, "_blank", "noopener,noreferrer");
+  });
+  const submit = settingsButton("Connecter", "primary", () => {});
+  submit.type = "submit";
+  submit.id = "github-token-submit";
+  const actions = settingsEl("div", "settings-item-actions");
+  actions.append(create, submit);
+  form.append(label, help, actions);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    connectGithubWithToken();
+  });
+  return form;
 }
 
 function renderGithubConnect(items) {
@@ -290,65 +346,116 @@ function renderGithubConnect(items) {
   const button = $("github-connect");
   const status = $("github-connect-status");
   if (!button || !status) return;
-  const connected = githubMcpServer && githubMcpServer.oauth_status && githubMcpServer.oauth_status !== "none"
-    && !/pending|disconnected|error|expired/i.test(githubMcpServer.oauth_status);
-  button.classList.toggle("connected", Boolean(connected));
+  const form = githubTokenForm();
+  if (button.nextElementSibling !== form) button.insertAdjacentElement("afterend", form);
+  const connected = githubIsConnected(githubMcpServer);
+  const tools = githubToolCount(githubMcpServer);
+  button.classList.toggle("connected", connected);
   if (connected) {
+    settingsShowError($("github-connect-error"), "");
     button.textContent = "GitHub connecté ✓";
-    status.textContent = "Ton compte GitHub est connecté. L'assistant peut travailler sur tes dépôts, issues et pull requests. Touche pour reconnecter.";
-  } else if (githubMcpServer) {
-    button.textContent = "Connecter GitHub";
-    status.textContent = "Le serveur GitHub est ajouté, il reste à connecter ton compte : touche le bouton et autorise l'accès sur GitHub.";
+    const who = store.githubLogin ? `Connecté en tant que @${store.githubLogin}.` : "Ton compte GitHub est connecté.";
+    const count = tools ? ` ${tools} outil${tools > 1 ? "s" : ""} disponible${tools > 1 ? "s" : ""}.` : "";
+    status.textContent = `${who}${count} Touche le bouton pour changer de jeton.`;
+    form.hidden = true;
   } else {
     button.textContent = "Connecter GitHub";
-    status.textContent = "Connecte ton compte GitHub en un toucher. L'assistant pourra lire et travailler sur tes dépôts, issues et pull requests.";
+    status.textContent = "Colle un jeton GitHub ci-dessous : l'assistant pourra lire et travailler sur tes dépôts, issues et pull requests.";
+    form.hidden = false;
   }
 }
 
-async function connectGithubMcp() {
+// Le gros bouton de la carte affiche simplement le champ du jeton.
+function connectGithubMcp() {
+  const form = githubTokenForm();
   const button = $("github-connect");
-  const error = $("github-connect-error");
-  settingsShowError(error, "");
-  button.disabled = true;
-  const original = button.textContent;
-  button.textContent = "Connexion…";
+  if (button && button.nextElementSibling !== form) button.insertAdjacentElement("afterend", form);
+  form.hidden = false;
+  $("github-token-input")?.focus();
+}
+
+// Vérifie le jeton auprès de GitHub et renvoie le pseudo du compte.
+// En cas de souci réseau, on laisse le serveur MCP trancher (renvoie "").
+async function checkGithubToken(token) {
+  let res;
   try {
-    let server = githubMcpServer;
-    if (!server) {
-      // Le serveur refuse certaines formes de demande (422) : on essaie
-      // les variantes, de la plus complète à la plus simple, exactement
-      // comme le formulaire manuel.
-      const variants = [
-        { server_label: "github", server_url: GITHUB_MCP_URL, require_approval: "never", enabled: true, auth_type: "oauth" },
-        { server_label: "github", server_url: "https://api.githubcopilot.com/mcp", require_approval: "never", enabled: true, auth_type: "oauth" },
-        { server_label: "github", server_url: GITHUB_MCP_URL, auth_type: "oauth" },
-        { server_label: "github", server_url: GITHUB_MCP_URL }
-      ];
-      let lastError = null;
-      for (const body of variants) {
- try {
-   const created = await settingsApi("/mcp/servers", { method: "POST", body: JSON.stringify(body) });
-          server = created && created.id ? created : null;
-   lastError = null;
-   break;
-        } catch (err) {
-          lastError = err;
-          if (err.status && err.status !== 422 && err.status !== 400) throw err;
- }
-      }
-      if (lastError) throw lastError;
-      await loadMcpServers();
-      server = server || githubMcpServer;
+    res = await fetch("https://api.github.com/user", {
+      headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" }
+    });
+  } catch {
+    return "";
+  }
+  if (res.status === 401) throw new Error("GitHub refuse ce jeton : il est invalide ou expiré.");
+  if (!res.ok) return "";
+  try {
+    const user = await res.json();
+    return user && user.login ? String(user.login) : "";
+  } catch {
+    return "";
+  }
+}
+
+// Remplace l'éventuel serveur GitHub existant (souvent bloqué en OAuth) par un
+// serveur authentifié avec le jeton. Renvoie l'identifiant du nouveau serveur.
+async function saveGithubServer(token) {
+  const old = githubMcpServer;
+  if (old && old.id) {
+    await settingsApi(`/mcp/servers/${encodeURIComponent(old.id)}`, { method: "DELETE" });
+    githubMcpServer = null;
+  }
+  const variants = [
+    { server_label: "github", server_url: GITHUB_MCP_URL, require_approval: "never", enabled: true, auth_type: "bearer", authorization: token },
+    { server_label: "github", server_url: "https://api.githubcopilot.com/mcp", require_approval: "never", enabled: true, auth_type: "bearer", authorization: token }
+  ];
+  let lastError = null;
+  for (const body of variants) {
+    try {
+      const created = await settingsApi("/mcp/servers", { method: "POST", body: JSON.stringify(body) });
+      return created && created.id ? created.id : null;
+    } catch (err) {
+      lastError = err;
+      if (err.status && err.status !== 422 && err.status !== 400) throw err;
     }
-    if (!server) throw new Error("Serveur GitHub introuvable après création.");
-    await startMcpOAuth(server.id);
+  }
+  throw lastError || new Error("Le serveur GitHub n'a pas pu être ajouté.");
+}
+
+async function connectGithubWithToken() {
+  const input = $("github-token-input");
+  const submit = $("github-token-submit");
+  const error = $("github-connect-error");
+  if (!input || !submit || submit.disabled) return;
+  settingsShowError(error, "");
+  const token = input.value.trim().replace(/^Bearer\s+/i, "");
+  if (!token) return settingsShowError(error, "Colle d'abord ton jeton GitHub.");
+  if (!/^(github_pat_|ghp_|gho_|ghu_)[A-Za-z0-9_]{20,}$/.test(token)) {
+    return settingsShowError(error, "Ce n'est pas un jeton GitHub valide : il doit commencer par github_pat_ ou ghp_.");
+  }
+  try {
+    await settingsBusy(submit, "Connexion…", async () => {
+      const login = await checkGithubToken(token);
+      const id = await saveGithubServer(token);
+      input.value = "";
+      if (login) store.githubLogin = login;
+      else delete store.githubLogin;
+      saveStore();
+      let discoverError = null;
+      if (id) {
+        try {
+          await settingsApi(`/mcp/servers/${encodeURIComponent(id)}/discover`, { method: "POST", body: JSON.stringify({}) });
+        } catch (err) {
+          discoverError = err;
+        }
+      }
+      settingsLoaded.mcp = false;
+      await loadMcpServers();
+      if (!githubToolCount(githubMcpServer)) {
+        const detail = discoverError ? " (" + discoverError.message + ")" : "";
+        settingsShowError(error, "Jeton enregistré, mais GitHub n'a renvoyé aucun outil" + detail + ". Vérifie les droits du jeton, puis touche « Actualiser les outils ».");
+      }
+    });
   } catch (err) {
     settingsShowError(error, "Connexion GitHub impossible : " + err.message);
-  } finally {
-    button.disabled = false;
-    // Si rien n'a réaffiché le bouton entre-temps (cas du serveur déjà ajouté),
-    // on remet son texte d'origine au lieu de rester bloqué sur « Connexion… ».
-    if (button.textContent === "Connexion…") button.textContent = original;
   }
 }
 
@@ -432,11 +539,13 @@ function mcpItem(server) {
     settingsShowError(error, "");
     settingsBusy(remove, "Suppression…", async () => {
       await settingsApi(`/mcp/servers/${id}`, { method: "DELETE" });
+      if (isGithubMcp(server)) delete store.githubLogin;
       await loadMcpServers();
     }).catch(err => settingsShowError(error, err.message));
   });
   actions.append(discover, remove);
-  if (server.auth_type === "oauth") {
+  // GitHub refuse l'OAuth lancé par l'app (422) : sa connexion passe par le jeton de la carte GitHub.
+  if (server.auth_type === "oauth" && !isGithubMcp(server)) {
     const connect = settingsButton("Connecter mon compte", "", () => {
       settingsShowError(error, "");
       settingsBusy(connect, "Connexion…", () => startMcpOAuth(server.id)).catch(err => settingsShowError(error, err.message));
@@ -634,20 +743,20 @@ function readAvatarFile(file) {
     img.onload = () => {
       try {
         const size = 256;
- const side = Math.min(img.naturalWidth, img.naturalHeight);
- if (!side) throw new Error("Image vide");
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        if (!side) throw new Error("Image vide");
         const sx = (img.naturalWidth - side) / 2;
         const sy = (img.naturalHeight - side) / 2;
         const canvas = document.createElement("canvas");
         canvas.width = size;
- canvas.height = size;
+        canvas.height = size;
         const ctx = canvas.getContext("2d");
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
         resolve(canvas.toDataURL("image/jpeg", 0.85));
       } catch (error) {
- reject(error);
+        reject(error);
       } finally {
         URL.revokeObjectURL(url);
       }
