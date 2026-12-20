@@ -67,7 +67,10 @@ function bindEvents() {
   if (onAndroid()) document.querySelector(".cookie-login").remove();
   else $("cookie-form").addEventListener("submit", cookieLogin);
   $("logout").addEventListener("click", logout);
-  $("new-chat").addEventListener("click", newConversation);
+  $("new-chat").addEventListener("click", () => {
+    if (busy) return showToast("Arrête la réponse en cours avant de changer de discussion.");
+    newConversation();
+  });
   $("menu-toggle").addEventListener("click", () => {
     if (window.innerWidth > 768) $("app").classList.remove("sidebar-collapsed");
     else openSidebar();
@@ -82,17 +85,52 @@ function bindEvents() {
     closeSidebar();
   });
 
-  $("search-input").addEventListener("input", event => {
-    historyQuery = event.target.value;
+  const search = $("search-input");
+  const refreshHistory = () => {
+    historyQuery = search.value;
     closeMenus();
     renderHistory();
-  });
-  $("search-input").addEventListener("keydown", event => {
-    if (event.key === "Escape") {
-      event.target.value = "";
-      historyQuery = "";
-      renderHistory();
+    $("history").scrollTop = 0;
+  };
+  search.addEventListener("input", refreshHistory);
+  $("search-clear").onclick = () => {
+    search.value = "";
+    refreshHistory();
+    search.focus();
+  };
+  $("history-pinned").onclick = () => {
+    historyPinnedOnly = !historyPinnedOnly;
+    refreshHistory();
+  };
+  $("sidebar").addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    if (search.value) {
+      event.preventDefault();
+      search.value = "";
+      refreshHistory();
+    } else if (historyPinnedOnly) {
+      historyPinnedOnly = false;
+      refreshHistory();
+    } else if ($("sidebar").classList.contains("open")) {
+      closeSidebar();
+      $("menu-toggle").focus();
     }
+  });
+  $("conv-menu").addEventListener("keydown", event => {
+    const buttons = [...$("conv-menu").querySelectorAll("button")];
+    const index = buttons.indexOf(document.activeElement);
+    if (event.key === "Escape" || event.key === "Tab") {
+      const trigger = document.querySelector(".history-item.menu-open .history-more");
+      closeMenus();
+      trigger?.focus({preventScroll:true});
+      event.stopPropagation();
+      return;
+    }
+    if (!["ArrowDown","ArrowUp","Home","End"].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+      : (index + (event.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length;
+    buttons[next].focus();
   });
   $("history").addEventListener("scroll", () => {
     if (menuConversationId !== null) closeMenus();

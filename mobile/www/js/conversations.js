@@ -328,13 +328,23 @@ function renderMessages() {
 }
 
 let historyQuery = "";
+let historyPinnedOnly = false;
 let menuConversationId = null;
 
+function historySearchText(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+}
+
 function conversationMatches(conversation, query) {
-  if (!query) return true;
-  const parts = [conversation.title || ""];
-  for (const message of conversation.messages || []) parts.push(String(message.content || ""));
-  return parts.join("\n").toLowerCase().includes(query);
+  if (!query || historySearchText(conversation.title).includes(query)) return true;
+  return (conversation.messages || []).some(message => historySearchText(message.content).includes(query));
+}
+
+function resetHistoryFilters() {
+  historyPinnedOnly = false;
+  historyQuery = "";
+  $("search-input").value = "";
+  $("history").scrollTop = 0;
 }
 
 function historyGroup(conversation, now) {
@@ -352,19 +362,26 @@ function historyGroup(conversation, now) {
 
 function renderHistory() {
   const nav = $("history");
-  nav.innerHTML = "";
-  const query = historyQuery.trim().toLowerCase();
+  if (menuConversationId !== null) closeMenus();
+  nav.replaceChildren();
+  const query = historySearchText(historyQuery.trim());
+  $("search-clear").hidden = !historyQuery;
+  $("history-pinned").setAttribute("aria-pressed", String(historyPinnedOnly));
+  const project = typeof currentProject !== "undefined" ? currentProject : null;
   const sorted = store.conversations
-    .filter(c => (c.projectId || null) === (typeof currentProject !== "undefined" && currentProject ? currentProject.id : null))
+    .filter(c => (c.projectId || null) === (project?.id || null))
+    .filter(c => !historyPinnedOnly || c.pinned === true)
     .filter(c => conversationMatches(c, query))
     .sort((a, b) => (b.pinned === true) - (a.pinned === true) || (b.updatedAt || 0) - (a.updatedAt || 0));
   if (!sorted.length) {
-    if (query) {
-      const empty = document.createElement("div");
-      empty.className = "history-empty";
-      empty.textContent = "Aucune conversation trouv\u00E9e.";
-      nav.appendChild(empty);
-    }
+    const empty = $("history-placeholder").content.cloneNode(true);
+    empty.querySelector("strong").textContent = query ? "Aucune discussion trouvée"
+      : historyPinnedOnly ? "Aucune discussion épinglée" : "Tes discussions";
+    empty.querySelector("p").textContent = query
+      ? (historyPinnedOnly ? "Retire le filtre pour chercher partout." : "Essaie un autre mot ou efface ta recherche.")
+      : historyPinnedOnly ? "Ouvre le menu d’une discussion et choisis « Épingler »."
+      : project ? "Les discussions de ce projet apparaîtront ici." : "Retrouve ici tes échanges dès ton premier message.";
+    nav.appendChild(empty);
     return;
   }
 
@@ -373,7 +390,7 @@ function renderHistory() {
   for (const conversation of sorted) {
     const group = historyGroup(conversation, now);
     if (group !== lastGroup) {
-      const label = document.createElement("div");
+      const label = document.createElement("h3");
       label.className = "history-label";
       label.textContent = group;
       nav.appendChild(label);
@@ -382,18 +399,14 @@ function renderHistory() {
 
     const item = document.createElement("div");
     item.className = "history-item" + (conversation.id === currentId ? " active" : "") + (conversation.id === menuConversationId ? " menu-open" : "");
-    item.setAttribute("role", "button");
-    item.tabIndex = 0;
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "history-open";
+    if (conversation.id === currentId) open.setAttribute("aria-current","page");
 
     const title = document.createElement("span");
     title.className = "history-title";
     title.textContent = conversation.title || "Sans titre";
-    if (conversation.pinned) {
-      const pin = document.createElement("span");
-      pin.className = "history-pin";
-      pin.innerHTML = icon("pin", 14);
-      title.prepend(pin);
-    }
     title.title = conversation.title || "Sans titre";
 
     const more = document.createElement("button");
@@ -401,7 +414,9 @@ function renderHistory() {
     more.className = "history-more";
     more.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
     more.title = "Actions";
-    more.setAttribute("aria-label", "Actions sur la conversation");
+    more.setAttribute("aria-label", "Actions pour " + title.textContent);
+    more.setAttribute("aria-controls", "conv-menu");
+    more.setAttribute("aria-expanded", "false");
     more.setAttribute("aria-haspopup", "menu");
     more.addEventListener("click", event => {
       event.stopPropagation();
@@ -412,22 +427,20 @@ function renderHistory() {
       name: conversation.agentName || "Modèle",
       provider: providerLabel(conversation.agentProvider, conversation.agentName)
     } : null);
-    {
-      const mark = document.createElement("span");
-      mark.className = "model-logo history-model";
-      mark.setAttribute("aria-hidden", "true");
-      mark.innerHTML = providerMark(convAgent);
-      item.title = agentLabel(convAgent);
-      item.append(mark);
+    const mark = document.createElement("span");
+    mark.className = "model-logo history-model";
+    mark.setAttribute("aria-hidden", "true");
+    if (conversation.pinned) {
+      mark.classList.add("is-pinned");
+      mark.innerHTML = icon("pin", 19);
+    } else {
+      mark.innerHTML = convAgent?.provider && window.PROVIDER_LOGOS?.[convAgent.provider]
+        ? providerMark(convAgent) : icon("chat", 19);
     }
-    item.append(title, more);
-    item.addEventListener("click", () => openConversation(conversation.id));
-    item.addEventListener("keydown", event => {
-      if (event.target === item && (event.key === "Enter" || event.key === " ")) {
-        event.preventDefault();
-        openConversation(conversation.id);
-      }
-    });
+    open.title = agentLabel(convAgent);
+    open.append(mark, title);
+    open.addEventListener("click", () => openConversation(conversation.id));
+    item.append(open, more);
     nav.appendChild(item);
   }
 }
@@ -447,7 +460,10 @@ function closeMenus() {
   if (attachButton) attachButton.setAttribute("aria-expanded", "false");
   if (menuConversationId !== null) {
     menuConversationId = null;
-    for (const node of document.querySelectorAll(".history-item.menu-open")) node.classList.remove("menu-open");
+    for (const node of document.querySelectorAll(".history-item.menu-open")) {
+      node.classList.remove("menu-open");
+      node.querySelector(".history-more")?.setAttribute("aria-expanded","false");
+    }
   }
 }
 
@@ -461,14 +477,17 @@ function openConversationMenu(id, anchor) {
   menuConversationId = id;
   const row = anchor.closest(".history-item");
   if (row) row.classList.add("menu-open");
-  $("conv-pin").textContent = conversation.pinned ? "D\u00E9s\u00E9pingler" : "\u00C9pingler";
+  anchor.setAttribute("aria-expanded","true");
+  $("conv-pin").querySelector("span").textContent = conversation.pinned ? "D\u00E9s\u00E9pingler" : "\u00C9pingler";
   menu.classList.remove("hidden");
   const rect = anchor.getBoundingClientRect();
   const width = menu.offsetWidth;
   const height = menu.offsetHeight;
-  menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + "px";
+  menu.style.left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)) + "px";
   const below = rect.bottom + 4;
-  menu.style.top = (below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 4) : below) + "px";
+  const bottom = (window.visualViewport?.height || window.innerHeight) - 8;
+  menu.style.top = Math.max(8, below + height > bottom ? rect.top - height - 4 : below) + "px";
+  $("conv-pin").focus({preventScroll:true});
 }
 
 async function syncConversation(conversation, method, suffix, body) {
@@ -654,6 +673,7 @@ async function openConversation(id) {
 function newConversation() {
   if (typeof stopDictation === "function") stopDictation();
   if (busy) return;
+  resetHistoryFilters();
   currentId = null;
   if (defaultAgentValid() && store.agentId !== store.defaultAgentId) {
     applyDefaultModel();
@@ -685,7 +705,8 @@ const ICON_PATHS = {
   like: '<path d="M7 10v11H4V10z"/><path d="M7 10l4-7a2 2 0 0 1 3 2l-1 4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 17.6 21H7"/>',
   dislike: '<path d="M17 14V3h3v11z"/><path d="M17 14l-4 7a2 2 0 0 1-3-2l1-4H5a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 6.4 3H17"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
-  pin: '<path d="M12 17v5"/><path d="M9 3h6l-1 63 3v2H7v-2l3-3z"/>',
+  pin: '<path d="M8 3h8m-7 0v5l-4 5v2h14v-2l-4-5V3m-3 12v6"/>',
+  chat: '<path d="M8 4h8a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5h-5l-6 2 1-3a5 5 0 0 1-3-4V9a5 5 0 0 1 5-5Z"/><path d="M8 10h8m-8 4h5"/>',
   file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'
 };
 
@@ -710,7 +731,15 @@ function renderProfile() {
   const profileAvatar = $("profile-avatar");
   if (profileAvatar) profileAvatar.src = avatar;
   const userAvatar = document.querySelector("#user-button .avatar-img");
-  if (userAvatar) userAvatar.src = avatar;
+  const initialsBadge = document.querySelector("#user-button .user-initials");
+  if (userAvatar) {
+    userAvatar.hidden = Boolean(initialsBadge && avatar === "image.png");
+    userAvatar.src = avatar;
+  }
+  if (initialsBadge) {
+    initialsBadge.hidden = avatar !== "image.png";
+    initialsBadge.textContent = initials(profile.name || profile.email?.split("@")[0] || "France Student");
+  }
   const remove = $("avatar-remove");
   if (remove) remove.hidden = !store.avatar;
 }

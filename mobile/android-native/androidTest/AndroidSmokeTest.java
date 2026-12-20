@@ -59,6 +59,26 @@ public class AndroidSmokeTest {
         }
     }
 
+    @Test public void filtersDiscussionsAndClosesActionsBeforeTheDrawer() throws Exception {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
+            // In-memory discussions only. No account, token or server calls.
+            evaluate(app, "$('login-screen').classList.add('hidden'); $('app').classList.remove('hidden');" +
+                "store.conversations=[{id:'a',title:'Révision',messages:[],pinned:true}," +
+                "{id:'b',title:'Algèbre',messages:[]}]; renderHistory(); if(innerWidth<=768) $('menu-toggle').click(); true");
+            waitFor(app, "$('sidebar').getBoundingClientRect().left >= -1 && document.querySelectorAll('.history-open').length === 2");
+            assertEquals("true", evaluate(app, "$('search-input').value='revision'; " +
+                "$('search-input').dispatchEvent(new Event('input')); document.querySelectorAll('.history-open').length === 1"));
+            assertEquals("true", evaluate(app, "$('search-clear').click(); $('history-pinned').click(); " +
+                "document.querySelectorAll('.history-open').length === 1 && document.querySelector('.history-title').textContent === 'Révision'"));
+            assertEquals("true", evaluate(app, "document.querySelector('.history-more').click(); " +
+                "$('conv-menu').getBoundingClientRect().height > 0 && $('conv-pin').textContent.includes('Désépingler')"));
+            assertEquals("true", evaluate(app, "handleAndroidBack() && $('conv-menu').classList.contains('hidden') " +
+                "&& (innerWidth > 768 || $('sidebar').classList.contains('open'))"));
+            assertEquals("true", evaluate(app, "innerWidth > 768 || (handleAndroidBack() && $('overlay').classList.contains('hidden'))"));
+        }
+    }
+
     @Test public void recoveryDialogCanRecreateTheWebView() throws Exception {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             waitFor(app, "document.querySelector('#login-screen:not(.hidden)')");

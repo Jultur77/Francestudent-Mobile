@@ -57,21 +57,87 @@
   </section>
 
   <div id="app" class="app hidden">
-    <aside id="sidebar" class="sidebar" aria-label="Conversations">
-      <div class="sidebar-brand">
-        <img src="image.png" class="brand-logo" alt="">
-        <span class="brand-name">FranceStudent</span>
- <button id="sidebar-collapse" class="icon-button brand-collapse" type="button" aria-label="Masquer la barre latérale" title="Masquer la barre latérale"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+    <aside id="sidebar" class="sidebar" aria-label="Menu FranceStudent">
+      <div class="drawer-top">
+        <div class="sidebar-brand">
+          <img src="image.png" class="brand-logo" alt="">
+          <span class="brand-name">FranceStudent</span>
+          <button id="sidebar-collapse" class="icon-button brand-collapse" type="button" aria-label="Fermer le menu" title="Fermer le menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16m6-11-3 3 3 3"/></svg>
+          </button>
+        </div>
+        <button id="new-chat" class="side-nav-item" type="button">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+          <span>Nouvelle discussion</span>
+        </button>
+        <nav class="drawer-shortcuts" aria-label="Raccourcis">
+          <button id="projects-open" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <path fill="#f3a322" d="M3 9a4 4 0 0 1 4-4h7l4 4h11a4 4 0 0 1 4 4v13a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
+              <rect x="6" y="11" width="24" height="13" rx="2" fill="#fff5da"/>
+              <path fill="#ffc553" d="M2 17a3 3 0 0 1 3-3h26a3 3 0 0 1 3 3l-1.6 10a4 4 0 0 1-4 3.5H7.6a4 4 0 0 1-4-3.5Z"/>
+              <path stroke="#b3610a" stroke-width="2" stroke-linecap="round" d="M22 24h5"/>
+            </svg>
+            <span>Projets</span>
+          </button>
+          <button id="library-open" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <rect x="3" y="7" width="8" height="24" rx="2.3" fill="#4785ee"/>
+              <rect x="12.5" y="3" width="8" height="28" rx="2.3" fill="#2056c7"/>
+              <path stroke="#d7ecff" stroke-width="2" d="M5 13h4m-4 3h4m5.5 9h4"/>
+              <g transform="rotate(-14 27 19)"><rect x="23.3" y="8" width="8" height="23" rx="2.3" fill="#6ba6ff"/><path stroke="#e5f1ff" stroke-width="2" d="M25.3 13h4m-4 13h4"/></g>
+            </svg>
+            <span>Bibliothèque</span>
+          </button>
+          <button id="france-ide-open" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <rect x="2" y="5" width="32" height="26" rx="6" fill="#09857d"/>
+              <path fill="#44c7ac" d="M2 11a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v2H2Z"/>
+              <g fill="#e1fff8"><circle cx="7.5" cy="9" r="1.2"/><circle cx="11.5" cy="9" r="1.2"/></g>
+              <path fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="m12 18-4 3.5 4 3.5m12-7 4 3.5-4 3.5m-4.5-8.5-3 10"/>
+            </svg>
+            <span>France IDE</span>
+          </button>
+        </nav>
+        <div id="project-context" hidden>
+          <strong id="project-context-name"></strong>
+          <button id="project-settings-open" class="side-nav-item" type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m4 0h11M3 17h10m4 0h4"/><circle cx="8" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>Paramètres du projet
+          </button>
+          <button id="project-leave" class="side-nav-item" type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Retour à l’accueil
+          </button>
+          <p id="project-status" class="settings-hint" role="status"></p>
+        </div>
       </div>
-      <div class="sidebar-top side-nav">
- <button id="new-chat" class="side-nav-item" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nouvelle discussion</span></button>
- <label class="side-nav-item search-box"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="search-input" type="search" placeholder="Rechercher" autocomplete="off" spellcheck="false" aria-label="Rechercher dans les conversations"></label>
-      </div>
-      <button id="projects-open" class="side-nav-item" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M7 10h10v7H7z"/></svg><span>Projets</span></button>
-      <button id="library-open" class="side-nav-item" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h6v16H4zM10 4h5v16h-5zM16 5l4-1 3 15-4 1z"/></svg><span>Bibliothèque</span></button>
-      <button id="france-ide-open" class="side-nav-item" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><span>France IDE</span></button>
-      <div id="project-context" hidden><strong id="project-context-name"></strong><button id="project-settings-open" class="side-nav-item" type="button">⚙ Paramètres du projet</button><button id="project-leave" class="side-nav-item" type="button">‹ Retour à la page principale</button><p id="project-status" class="settings-hint" role="status"></p></div>
-      <nav id="history" class="history" aria-label="Historique"></nav>
+      <section class="drawer-discussions" aria-label="Discussions">
+        <div class="drawer-search">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 4.5 4.5"/></svg>
+            <input id="search-input" type="search" placeholder="Rechercher" autocomplete="off" spellcheck="false" aria-label="Rechercher dans les discussions" aria-controls="history">
+            <button type="button" id="search-clear" aria-label="Effacer la recherche" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+          </div>
+          <button type="button" id="history-pinned" aria-label="Discussions épinglées uniquement" title="Discussions épinglées uniquement" aria-pressed="false" aria-controls="history">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8m-7 0v5l-4 5v2h14v-2l-4-5V3m-3 12v6"/></svg>
+          </button>
+        </div>
+        <nav id="history" class="history" aria-label="Historique"></nav>
+      </section>
+      <template id="history-placeholder">
+        <div class="history-empty" role="status">
+          <svg viewBox="0 0 104 78" aria-hidden="true" fill="none">
+            <path d="M6 57c10-15 80-26 91-11 13 19-75 38-89 20-2-2-2-6-2-9Z" fill="var(--tint)"/>
+            <g stroke="var(--brand)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+              <path d="M42 25h30a11 11 0 0 1 11 11v9q0 7-7 10l2 9-14-8H42a10 10 0 0 1-10-10V35a10 10 0 0 1 10-10Z" fill="var(--tint)"/>
+              <path d="M29 12h26q12 0 12 12v9q0 12-12 12H39l-15 9 2-10q-9-3-9-11v-9q0-12 12-12Z" fill="var(--surface)"/>
+              <path d="M9 29H4m8-11-5-3m76-5v10m-5-5h10"/>
+            </g>
+            <g fill="var(--brand)"><circle cx="32" cy="29" r="2.6"/><circle cx="42" cy="29" r="2.6"/><circle cx="52" cy="29" r="2.6"/></g>
+            <path d="M93 27v7m-3.5-3.5h7" stroke="#ee9c24" stroke-width="2.6" stroke-linecap="round"/>
+          </svg>
+          <strong></strong><p></p>
+        </div>
+      </template>
       <div class="sidebar-bottom">
         <div id="settings-modal" class="settings-modal hidden">
 <div class="settings-backdrop" data-settings-close></div>
@@ -268,22 +334,23 @@
         </div>
         <button id="user-button" class="user-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-modal">
           <img class="avatar avatar-img" src="image.png" alt="" aria-hidden="true">
-          <span class="user-name">Mon compte</span>
+          <span class="avatar user-initials" aria-hidden="true" hidden></span>
+          <span class="user-summary"><span class="user-name">Mon compte</span><span class="user-subtitle">Paramètres</span></span>
           <span class="user-gear" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>
         </button>
       </div>
     </aside>
     <div id="overlay" class="overlay hidden"></div>
 
-    <div id="conv-menu" class="popover conv-menu hidden" role="menu">
-      <button type="button" id="conv-pin" class="menu-item" role="menuitem">Épingler</button>
-      <button type="button" id="conv-rename" class="menu-item" role="menuitem">Renommer</button>
-      <button type="button" id="conv-delete" class="menu-item danger" role="menuitem">Supprimer</button>
+    <div id="conv-menu" class="popover conv-menu hidden" role="menu" aria-label="Actions sur la discussion">
+      <button type="button" id="conv-pin" class="menu-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8m-7 0v5l-4 5v2h14v-2l-4-5V3m-3 12v6"/></svg><span>Épingler</span></button>
+      <button type="button" id="conv-rename" class="menu-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1Z M14 6l4 4M13 21h7"/></svg>Renommer</button>
+      <button type="button" id="conv-delete" class="menu-item danger" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m-10 0 1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7"/></svg>Supprimer</button>
     </div>
 
     <main class="main">
       <header class="topbar">
-        <button id="menu-toggle" class="icon-button" type="button" aria-label="Afficher la barre latérale" title="Afficher la barre latérale"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <button id="menu-toggle" class="icon-button" type="button" aria-label="Ouvrir le menu" title="Ouvrir le menu" aria-controls="sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
         <div class="model-picker">
           <button id="model-button" class="model-button" type="button" aria-haspopup="listbox" aria-expanded="false" title="Choisir le modèle">
             <span id="model-logo" class="model-logo" aria-hidden="true"></span>

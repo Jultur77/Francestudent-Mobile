@@ -343,6 +343,7 @@ function openSidebar() {
 }
 
 function closeSidebar() {
+  if (document.activeElement === $("search-input")) document.activeElement.blur();
   $("sidebar").classList.remove("open");
   $("overlay").classList.add("hidden");
   $("menu-toggle").setAttribute("aria-expanded", "false");
@@ -433,6 +434,7 @@ function setupSidebarGestures() {
   }, true);
   window.addEventListener("resize", () => {
     if (gesture && window.innerWidth !== gesture.viewportWidth) finish(true);
+    if (window.innerWidth > 768 && sidebar.classList.contains("open")) closeSidebar();
   });
 }
 

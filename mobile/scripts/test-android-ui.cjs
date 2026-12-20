@@ -102,6 +102,58 @@ async function scenario(browser, width, height, colorScheme) {
   await page.press("#prompt","End");
   await page.press("#prompt","Enter");
   assert.equal(await page.inputValue("#prompt"),"Ligne 1\n");
+  if (width <= 768) await click("#menu-toggle");
+  await page.waitForSelector("#history .history-empty");
+  for (const selector of ["#new-chat","#projects-open","#library-open","#france-ide-open","#history-pinned","#user-button"]) {
+    await inside(selector);
+    const box = await page.locator(selector).boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= height + 1, selector);
+  }
+  await page.evaluate(() => {
+    const base = {agentId:-1002, messages:[], updatedAt:Date.now()};
+    store.conversations = [
+      {...base,id:"revision",title:"Plan de révision",pinned:true},
+      {...base,id:"maths",title:"Algèbre",messages:[{role:"user",content:"Étudier les fonctions"}]},
+      {...base,id:"autre",projectId:"projet",title:"Autre révision"}
+    ];
+    renderHistory();
+  });
+  const titles = () => page.locator("#history .history-title").allTextContents();
+  assert.deepEqual(await titles(), ["Plan de révision","Algèbre"]);
+  await page.fill("#search-input","REVISION");
+  assert.deepEqual(await titles(), ["Plan de révision"]);
+  await page.fill("#search-input","etudier");
+  assert.deepEqual(await titles(), ["Algèbre"]);
+  await click("#history-pinned");
+  assert.equal(await page.getAttribute("#history-pinned","aria-pressed"),"true");
+  assert.equal(await page.textContent("#history .history-empty strong"),"Aucune discussion trouvée");
+  await click("#search-clear");
+  assert.deepEqual(await titles(), ["Plan de révision"]);
+  await click(".history-more");
+  await inside("#conv-menu");
+  const menu = await page.locator("#conv-menu").boundingBox();
+  assert.ok(menu.y >= 0 && menu.y + menu.height <= height, "Actions hors écran");
+  assert.equal(await page.textContent("#conv-pin span"),"Désépingler");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await page.evaluate(()=>document.activeElement.id),"conv-rename");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".history-more:focus").count(),1);
+  await click("#history-pinned");
+  await click('[aria-label="Actions pour Algèbre"]');
+  await click("#conv-pin");
+  await click("#history-pinned");
+  assert.deepEqual(await titles(), ["Plan de révision","Algèbre"]);
+  await page.fill("#search-input","plan");
+  await click("#new-chat");
+  assert.equal(await page.inputValue("#search-input"),"");
+  assert.equal(await page.getAttribute("#history-pinned","aria-pressed"),"false");
+  await page.evaluate(()=>{ store.conversations = []; renderHistory(); });
+  if (width === 390) {
+    await click("#menu-toggle");
+    await page.setViewportSize({width:900,height});
+    await page.waitForSelector("#overlay.hidden",{state:"attached"});
+    await page.setViewportSize({width,height});
+  }
   for (const [button,dialog] of [["projects-open","projects-window"],["library-open","file-library"],["france-ide-open","france-ide"]]) {
     if (width <= 768) await click("#menu-toggle");
     await click("#"+button);
@@ -111,7 +163,9 @@ async function scenario(browser, width, height, colorScheme) {
     await page.waitForSelector("#"+dialog+"[open]",{state:"detached"});
     await page.evaluate(()=>closeSidebar());
   }
-  await page.evaluate(()=>openSettings("account"));
+  if (width <= 768) await click("#menu-toggle");
+  await click("#user-button");
+  assert.equal(await page.getAttribute("#user-button","aria-expanded"),"true");
   for (const tab of ["account","general","skills","mcp"]) {
     await inside("#tab-"+tab);
     await click("#tab-"+tab);
@@ -151,6 +205,18 @@ async function scenario(browser, width, height, colorScheme) {
   await click("#settings-close");
   await page.evaluate(()=>closeSidebar());
   await click("#attach");
+  await inside("#attach-menu");
+  assert.ok(await page.evaluate(() => {
+    const menu = $("attach-menu").getBoundingClientRect();
+    return [...$("attach-menu").querySelectorAll("button:not([hidden])")].every(button => {
+      const box = button.getBoundingClientRect();
+      return box.top >= menu.top - 1 && box.bottom <= menu.bottom + 1;
+    });
+  }), "Un outil est caché");
+  await click("#toggle-web");
+  assert.equal(await page.getAttribute("#toggle-web","aria-checked"),"true");
+  await click("#toggle-web");
+  assert.equal(await page.getAttribute("#toggle-web","aria-checked"),"false");
   await click("#github-toggle");
   await page.waitForSelector("#github-draft:visible");
   await page.evaluate(()=>{

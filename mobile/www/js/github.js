@@ -64,6 +64,7 @@ function renderGithubCard() {
   $("github-test").disabled = loading;
   $("github-tools").hidden = !ready;
   $("github-toggle").hidden = !onAndroid();
+  $("github-toggle").setAttribute("data-connected", String(ready));
   const items = $("github-tools-list");
   items.replaceChildren();
   if (ready) {

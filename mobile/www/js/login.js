@@ -418,8 +418,7 @@ async function logout() {
   $("prompt").value = "";
   $("email-input").value = "";
   $("password-input").value = "";
-  $("search-input").value = "";
-  historyQuery = "";
+  resetHistoryFilters();
   renderAttachments();
   renderHistory();
   renderMessages();
