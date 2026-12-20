@@ -21,3 +21,4 @@ function copyDir(from, to, prefix) {
 }
 
 copyDir(src, dst, "");
+require("./scripts/android-web.cjs").prepareAndroidAssets(dst);

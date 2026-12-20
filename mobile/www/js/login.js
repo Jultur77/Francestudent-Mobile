@@ -393,14 +393,12 @@ async function logout() {
       store.completionNotifications = false;
       await window.Capacitor.Plugins.GitHubMcp?.disconnect();
       await window.Capacitor.Plugins.SessionVault.remove();
+    } else if (typeof clearCompanionSession === "function") {
+      await clearCompanionSession();
     }
-    if (typeof forgetRememberedLink === "function") await forgetRememberedLink(); }
-  catch (error) { if (typeof showToast === "function") showToast(error.message); return; }
-  document.getElementById("france-ide")?.close();
-  if (typeof franceIDESession !== "undefined") {
-    franceIDESession = null;
-    franceIDEDraft = "";
-    franceIDESelectedGroups = null;
+  } catch (error) {
+    if (typeof showToast === "function") showToast(error.message);
+    return;
   }
   await conversationWrite;
   historyKey = "signed-out";

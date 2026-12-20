@@ -40,9 +40,11 @@ public class AndroidSmokeTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             app.onActivity(activity -> {
                 for (String name : new String[]{"ChatStream", "SessionVault", "GitHubMcp", "FileSaver",
-                        "IDELinkVault", "ReplyNotifications", "QRScanner"}) {
+                        "ReplyNotifications"}) {
                     assertNotNull(name, activity.getBridge().getPlugin(name));
                 }
+                assertNull(activity.getBridge().getPlugin("IDELinkVault"));
+                assertNull(activity.getBridge().getPlugin("QRScanner"));
             });
             waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
             assertEquals("Capacitor platform", "true", evaluate(app, "onAndroid()"));
@@ -67,6 +69,8 @@ public class AndroidSmokeTest {
                 "store.conversations=[{id:'a',title:'Révision',messages:[],pinned:true}," +
                 "{id:'b',title:'Algèbre',messages:[]}]; renderHistory(); if(innerWidth<=768) $('menu-toggle').click(); true");
             waitFor(app, "$('sidebar').getBoundingClientRect().left >= -1 && document.querySelectorAll('.history-open').length === 2");
+            assertEquals("true", evaluate(app, "Array.from(document.querySelectorAll('.drawer-shortcuts button'), b=>b.id).join(',') === 'projects-open,library-open' " +
+                "&& typeof openFranceIDE === 'undefined' && !document.getElementById('france-ide-open')"));
             assertEquals("true", evaluate(app, "$('search-input').value='revision'; " +
                 "$('search-input').dispatchEvent(new Event('input')); document.querySelectorAll('.history-open').length === 1"));
             assertEquals("true", evaluate(app, "$('search-clear').click(); $('history-pinned').click(); " +

@@ -7,6 +7,7 @@
     "vendor:powerpoint": "node scripts/copy-powerpoint.cjs",
     "test": "node scripts/run-tests.cjs",
     "sync": "node scripts/prepare-android.cjs",
+    "capacitor:copy:after": "node scripts/android-web.cjs",
     "open": "cap open android",
     "apk": "node scripts/prepare-android.cjs && cd android && gradlew assembleDebug",
     "sync:ios": "cap sync ios",

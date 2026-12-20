@@ -336,3 +336,29 @@ function setupFranceIDE(dialog) {
   showSession();
   (async () => { try { if (typeof loadRememberedLink === "function") await loadRememberedLink(); } catch (error) { display(error.message); } if (!closed) { showSession(); tick(); } })();
 }
+
+// This optional module owns its shortcut and cleanup. It is not shipped on Android.
+async function clearCompanionSession() {
+  await forgetRememberedLink();
+  document.getElementById("france-ide")?.close();
+  franceIDESession = null;
+  franceIDEDraft = "";
+  franceIDESelectedGroups = null;
+}
+
+if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", () => {
+  if (window.Capacitor?.getPlatform?.() !== "ios") return;
+  const shortcuts = document.querySelector(".drawer-shortcuts");
+  if (!shortcuts) return;
+  shortcuts.insertAdjacentHTML("beforeend", `
+    <button id="france-ide-open" type="button" aria-haspopup="dialog">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <rect x="2" y="5" width="32" height="26" rx="6" fill="#09857d"/>
+        <path fill="#44c7ac" d="M2 11a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v2H2Z"/>
+        <g fill="#e1fff8"><circle cx="7.5" cy="9" r="1.2"/><circle cx="11.5" cy="9" r="1.2"/></g>
+        <path fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="m12 18-4 3.5 4 3.5m12-7 4 3.5-4 3.5m-4.5-8.5-3 10"/>
+      </svg>
+      <span>France IDE</span>
+    </button>`);
+  document.getElementById("france-ide-open").addEventListener("click", openFranceIDE);
+});

@@ -8,7 +8,11 @@ function cap(...args) {
 if (!fs.existsSync(path.join(root, 'android'))) cap('add', 'android');
 const java = path.join(root, 'android/app/src/main/java/org/francestudent/chat');
 fs.mkdirSync(java, {recursive:true});
-for (const name of ['MainActivity.java','IDELinkVaultPlugin.java','QRScannerPlugin.java','FileSaverPlugin.java','ChatStreamPlugin.java','SecureValue.java','SessionVaultPlugin.java','GitHubMcpPlugin.java','GitHubMcpClient.java','ReplyNotificationsPlugin.java']) fs.copyFileSync(path.join(root,'android-native',name), path.join(java,name));
+// Older generated projects still contain the retired plugins after a Capacitor sync.
+for (const name of ['IDELinkVaultPlugin.java', 'QRScannerPlugin.java']) {
+  fs.rmSync(path.join(java, name), {force:true});
+}
+for (const name of ['MainActivity.java','FileSaverPlugin.java','ChatStreamPlugin.java','SecureValue.java','SessionVaultPlugin.java','GitHubMcpPlugin.java','GitHubMcpClient.java','ReplyNotificationsPlugin.java']) fs.copyFileSync(path.join(root,'android-native',name), path.join(java,name));
 const tests = path.join(root, 'android/app/src/test/java/org/francestudent/chat');
 fs.mkdirSync(tests, {recursive:true});
 for (const name of fs.readdirSync(path.join(root, 'android-native/test')).filter(name => name.endsWith('Test.java'))) {
@@ -53,4 +57,4 @@ const version = readAndroidVersion(root);
 const gradle = path.join(root, 'android/app/build.gradle');
 fs.writeFileSync(gradle, patchAppGradle(fs.readFileSync(gradle,'utf8'), version));
 cap('sync','android');
-console.log(`Android préparé (version ${version.versionName}, build ${version.versionCode}) : scanner QR, coffre AndroidKeyStore et signature release par variables d'environnement.`);
+console.log(`Android préparé (version ${version.versionName}, build ${version.versionCode}).`);

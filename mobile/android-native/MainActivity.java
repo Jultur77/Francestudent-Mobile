@@ -14,11 +14,9 @@ public class MainActivity extends BridgeActivity {
     private boolean rendererLost;
 
     @Override public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(IDELinkVaultPlugin.class);
         registerPlugin(SessionVaultPlugin.class);
         registerPlugin(GitHubMcpPlugin.class);
         registerPlugin(ReplyNotificationsPlugin.class);
-        registerPlugin(QRScannerPlugin.class);
         registerPlugin(FileSaverPlugin.class);
         registerPlugin(ChatStreamPlugin.class);
         super.onCreate(savedInstanceState);

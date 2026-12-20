@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="settings-align.css">
   <link rel="stylesheet" href="composer-layout.css">
   <link rel="stylesheet" href="ios-compat.css">
-  <link rel="stylesheet" href="ide-link.css">
+  <link rel="stylesheet" href="ide-link.css" data-platform="ios">
   <link rel="stylesheet" href="design.css">
   <link rel="stylesheet" href="katex/katex.min.css">
 </head>
@@ -88,15 +88,6 @@
               <g transform="rotate(-14 27 19)"><rect x="23.3" y="8" width="8" height="23" rx="2.3" fill="#6ba6ff"/><path stroke="#e5f1ff" stroke-width="2" d="M25.3 13h4m-4 13h4"/></g>
             </svg>
             <span>Bibliothèque</span>
-          </button>
-          <button id="france-ide-open" type="button" aria-haspopup="dialog">
-            <svg viewBox="0 0 36 36" aria-hidden="true">
-              <rect x="2" y="5" width="32" height="26" rx="6" fill="#09857d"/>
-              <path fill="#44c7ac" d="M2 11a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v2H2Z"/>
-              <g fill="#e1fff8"><circle cx="7.5" cy="9" r="1.2"/><circle cx="11.5" cy="9" r="1.2"/></g>
-              <path fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="m12 18-4 3.5 4 3.5m12-7 4 3.5-4 3.5m-4.5-8.5-3 10"/>
-            </svg>
-            <span>France IDE</span>
           </button>
         </nav>
         <div id="project-context" hidden>
@@ -466,8 +457,8 @@
   <script src="js/account-activity.js"></script>
   <script src="js/projects.js"></script>
   <script src="js/ios-compat.js"></script>
-  <script src="js/ide-link.js"></script>
-  <script src="js/ide-link-remembered.js"></script>
+  <script src="js/ide-link.js" data-platform="ios"></script>
+  <script src="js/ide-link-remembered.js" data-platform="ios"></script>
   <script src="app.js"></script>
 </body>
 </html>

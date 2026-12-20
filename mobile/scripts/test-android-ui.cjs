@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
+const {androidIndex} = require("./android-web.cjs");
 const root = path.resolve(__dirname, "../www");
 
 async function scenario(browser, width, height, colorScheme) {
@@ -19,6 +20,9 @@ async function scenario(browser, width, height, colorScheme) {
     const url = new URL(route.request().url());
     if (url.origin === "https://localhost") {
       const file = path.resolve(root, "." + (url.pathname === "/" ? "/index.html" : url.pathname));
+      if (file === path.join(root, "index.html")) {
+        return route.fulfill({contentType:"text/html", body:androidIndex(fs.readFileSync(file, "utf8"))});
+      }
       if (file.startsWith(root + path.sep) && fs.existsSync(file)) return route.fulfill({path:file});
     }
     return route.fulfill({json:{data:[]}, headers:{"access-control-allow-origin":"*"}});
@@ -104,7 +108,15 @@ async function scenario(browser, width, height, colorScheme) {
   assert.equal(await page.inputValue("#prompt"),"Ligne 1\n");
   if (width <= 768) await click("#menu-toggle");
   await page.waitForSelector("#history .history-empty");
-  for (const selector of ["#new-chat","#projects-open","#library-open","#france-ide-open","#history-pinned","#user-button"]) {
+  const labels = await page.locator(".drawer-shortcuts button").allTextContents();
+  assert.deepEqual(labels.map(s => s.trim()), ["Projets","Bibliothèque"]);
+  assert.equal(await page.evaluate(() => typeof openFranceIDE === "undefined" && !document.getElementById("france-ide-open")), true);
+  const projects = await page.locator("#projects-open").boundingBox();
+  const library = await page.locator("#library-open").boundingBox();
+  const row = await page.locator(".drawer-shortcuts").boundingBox();
+  assert.ok(Math.abs(projects.width - library.width) < 1 && projects.y === library.y &&
+    Math.abs(library.x + library.width - row.x - row.width) < 1, "Les deux raccourcis doivent remplir la même rangée");
+  for (const selector of ["#new-chat","#projects-open","#library-open","#history-pinned","#user-button"]) {
     await inside(selector);
     const box = await page.locator(selector).boundingBox();
     assert.ok(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= height + 1, selector);
@@ -154,7 +166,7 @@ async function scenario(browser, width, height, colorScheme) {
     await page.waitForSelector("#overlay.hidden",{state:"attached"});
     await page.setViewportSize({width,height});
   }
-  for (const [button,dialog] of [["projects-open","projects-window"],["library-open","file-library"],["france-ide-open","france-ide"]]) {
+  for (const [button,dialog] of [["projects-open","projects-window"],["library-open","file-library"]]) {
     if (width <= 768) await click("#menu-toggle");
     await click("#"+button);
     await page.waitForSelector("#"+dialog+"[open]");

@@ -1,12 +1,12 @@
 # FranceStudent pour Android
 
-Les ressources de l’interface sont dans `www/`. Les classes Java et les tests Android sont dans `android-native/`. La commande de synchronisation régénère le projet Capacitor local dans `android/`. Toute correction durable doit donc partir des sources suivies par Git.
+Les ressources de l’interface sont dans `www/`. Les classes Java et les tests Android sont dans `android-native/`. La commande de synchronisation régénère le projet Capacitor local dans `android/`. Lors de la copie, le script `scripts/android-web.cjs` écarte les ressources réservées à l’autre plateforme. Toute correction durable doit donc partir des sources suivies par Git.
 
 ## Installer un APK de test
 
 Dans la [CI Android](https://github.com/Jultur77/Francestudent-Mobile/actions/workflows/build-android.yml), sélectionner l’exécution réussie du commit voulu puis télécharger l’artefact **FranceStudent-Android-debug**. Extraire `app-debug.apk` et l’installer sur un profil de test ou un émulateur.
 
-L’APK debug conserve l’identifiant `org.francestudent.chat`. Une signature différente bloque la mise à jour d’une application déjà installée. Une désinstallation peut effacer les conversations locales, l’association IDE et les identifiants. Préférer un émulateur vierge pour les tests. Les versions destinées au public sont distribuées séparément dans les [Releases](https://github.com/Jultur77/Francestudent-Mobile/releases).
+L’APK debug conserve l’identifiant `org.francestudent.chat`. Une signature différente bloque la mise à jour d’une application déjà installée. Une désinstallation peut effacer les conversations locales et les identifiants. Préférer un émulateur vierge pour les tests. Les versions destinées au public sont distribuées séparément dans les [Releases](https://github.com/Jultur77/Francestudent-Mobile/releases).
 
 ## Reproduire les vérifications
 
@@ -50,18 +50,6 @@ Le module Android consulte uniquement le profil GitHub et le [serveur MCP distan
 `ChatStream` lit le flux natif, permet l’arrêt pendant la connexion et limite les mises à jour de la vue. La reprise dépend des informations de conversation et du flux disponibles sur le serveur. Dans **Paramètres → Général**, activer les alertes pour recevoir une notification locale lorsqu’une réponse se termine en arrière-plan. Android peut suspendre ou arrêter le processus. Aucun service permanent ni envoi distant de notification n’est prévu.
 
 La bibliothèque propose des aperçus et le partage système. Un partage sort le fichier du stockage privé de l’application vers la cible choisie. Les essais réalisés et les cas restant à vérifier sont décrits dans le [rapport Android](ANDROID-VALIDATION.md).
-
-## IDE Link
-
-Le coffre utilise AndroidKeyStore et AES-GCM. Seul le texte chiffré va dans les
-préférences privées, avec une clé non exportée. Une restauration sans la clé du
-téléphone exige un nouveau scan. Ni clés ni association dans localStorage.
-
-Le scanner utilise [Google Code Scanner](https://developers.google.com/ml-kit/vision/barcode-scanning/code-scanner),
-limité aux QR codes. Google Play Services doit être disponible. Le module peut
-être téléchargé au premier usage. Sinon, utiliser le lien et le PIN. L’association
-reste temporaire si WebCrypto ou le coffre n’est pas disponible. La reconnexion
-ne maintient pas un service Android permanent en arrière-plan.
 
 ## Signature de production
 

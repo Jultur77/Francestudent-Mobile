@@ -49,7 +49,6 @@ function bindEvents() {
     updateViewport();
   }
   $("library-open").addEventListener("click", openLibrary);
-  $("france-ide-open").addEventListener("click", openFranceIDE);
   const layouts=Array.from(document.querySelectorAll('[data-library-columns]'));
   for(const button of layouts){
     button.addEventListener('click',()=>setLibraryColumns(Number(button.dataset.libraryColumns)));
