@@ -1,0 +1,73 @@
+package org.francestudent.chat;
+
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static org.junit.Assert.*;
+
+import android.content.Context;
+import android.os.SystemClock;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+/** Run on a clean emulator. Never submits credentials or requires an account. */
+@RunWith(AndroidJUnit4.class)
+public class AndroidSmokeTest {
+    private static String evaluate(ActivityScenario<MainActivity> app, String script) throws Exception {
+        LinkedBlockingQueue<String> result = new LinkedBlockingQueue<>();
+        app.onActivity(activity -> activity.getBridge().getWebView().evaluateJavascript(script, result::offer));
+        String value = result.poll(20, TimeUnit.SECONDS);
+        assertNotNull("WebView did not respond", value);
+        return value;
+    }
+
+    private static void waitFor(ActivityScenario<MainActivity> app, String expression) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 60000;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if ("true".equals(evaluate(app, "Boolean(" + expression + ")"))) return;
+            SystemClock.sleep(300);
+        }
+        fail("WebView did not reach expected state: " + expression);
+    }
+
+    @Test public void opensLoginAndCancelsNativeGithubPrompt() throws Exception {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            app.onActivity(activity -> {
+                for (String name : new String[]{"ChatStream", "SessionVault", "GitHubMcp", "FileSaver",
+                        "IDELinkVault", "ReplyNotifications", "QRScanner"}) {
+                    assertNotNull(name, activity.getBridge().getPlugin(name));
+                }
+            });
+            waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
+            assertEquals("true", evaluate(app, "onAndroid() && !document.querySelector('.cookie-login') && !$('login-error').textContent"));
+            assertEquals("\"password\"", evaluate(app, "$('password-input').type"));
+            assertEquals("\"text\"", evaluate(app, "$('password-reveal').click(); $('password-input').type"));
+            assertEquals("\"password\"", evaluate(app, "$('password-reveal').click(); $('password-input').type"));
+            evaluate(app, "window.testCancelled=false; window.Capacitor.Plugins.GitHubMcp.connect({account:'test@example.org'})" +
+                ".catch(e => {window.testCancelled = e.code === 'CANCELLED'}); true");
+            onView(withText("Annuler")).inRoot(isDialog()).perform(click());
+            waitFor(app, "window.testCancelled");
+            assertEquals("true", evaluate(app, "document.querySelector('#password-input').value === ''"));
+        }
+    }
+
+    @Test public void roundTripsASeparateTestValueUsingThePlatformKeystore() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        SecureValue test = new SecureValue(context, "instrumentation");
+        try {
+            test.write("Donnée de contrôle");
+            assertEquals("Donnée de contrôle", new SecureValue(context, "instrumentation").read());
+            test.write("Autre valeur");
+            assertEquals("Autre valeur", test.read());
+        } finally {
+            test.remove();
+        }
+        assertNull(test.read());
+    }
+}

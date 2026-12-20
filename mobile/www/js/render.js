@@ -82,6 +82,10 @@ function showToast(text, isError) {
 }
 
 function renderCodeBlock(code, lang, open, downloads = []) {
+  if (String(lang).toLowerCase() === "github-mcp") {
+    return '<div class="code-block"><div class="code-header">Proposition GitHub</div><pre><code>' +
+      escapeHtml(code) + '</code></pre></div>';
+  }
   const study = typeof renderStudyBlock === 'function' ? renderStudyBlock(code, lang, open) : '';
   if (study) return study;
   const fname = fileNameFromCode(code, lang) || guessFileName(code, lang);

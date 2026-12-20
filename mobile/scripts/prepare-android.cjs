@@ -14,6 +14,15 @@ fs.mkdirSync(tests, {recursive:true});
 for (const name of fs.readdirSync(path.join(root, 'android-native/test')).filter(name => name.endsWith('Test.java'))) {
   fs.copyFileSync(path.join(root, 'android-native/test', name), path.join(tests, name));
 }
+const instrumented = path.join(root, 'android/app/src/androidTest/java');
+const smoke = path.join(instrumented, 'org/francestudent/chat');
+fs.mkdirSync(smoke, {recursive:true});
+fs.copyFileSync(path.join(root, 'android-native/androidTest/AndroidSmokeTest.java'), path.join(smoke, 'AndroidSmokeTest.java'));
+// Capacitor ships a template assertion for its placeholder package, even after cap add.
+const example = path.join(instrumented, 'com/getcapacitor/myapp/ExampleInstrumentedTest.java');
+if (fs.existsSync(example)) {
+  fs.writeFileSync(example, fs.readFileSync(example, 'utf8').replace('"com.getcapacitor.app"', '"org.francestudent.chat"'));
+}
 const manifest = path.join(root, 'android/app/src/main/AndroidManifest.xml');
 let xml = fs.readFileSync(manifest, 'utf8').replace('android:allowBackup="true"', 'android:allowBackup="false"');
 if (!xml.includes('android:windowSoftInputMode=')) {
