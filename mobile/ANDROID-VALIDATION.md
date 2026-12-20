@@ -28,7 +28,7 @@ Une illustration de bureau accompagne l’accueil et la connexion. L’accueil p
 
 Les deux raccourcis du menu latéral, Projets et Bibliothèque, occupent chacun la moitié de la rangée. La recherche parcourt les titres et les messages du projet actif, avec ou sans accents. Elle se combine avec le filtre des discussions épinglées. Le bouton « + » sépare les pièces jointes des outils. Sur téléphone en paysage, les raccourcis et les discussions se placent côte à côte.
 
-- Les feuilles CSS à la racine des ressources web d’Android passent de 18 à 12 et de 330 228 à 132 345 octets avant compression, soit une baisse de 60 % sur les styles seuls.
+- Les feuilles CSS à la racine des ressources web d’Android passent de 18 à 12 et de 330 228 à 132 666 octets avant compression, soit une baisse de 60 % sur les styles seuls.
 - Le texte en cours est regroupé toutes les 40 ms, puis toutes les 100 ms au-delà de 8 000 caractères. Pour les longues réponses, la mise en forme complète reprend à la fin. Un test de 1 000 fragments synchrones vérifie le dernier affichage. Le défilement suit la réponse si le lecteur est resté près du bas.
 - Les écritures IndexedDB sont regroupées par compte. Les aperçus texte lisent au plus 512 000 octets. L’aperçu PDF dessine une page à la fois. Enregistrement et partage natifs passent par une tâche de fond.
 - Aucune mesure de fluidité, de consommation de mémoire ou d’autonomie sur téléphone physique n’a été réalisée.

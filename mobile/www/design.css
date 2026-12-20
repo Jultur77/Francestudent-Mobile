@@ -367,8 +367,11 @@ button:disabled { cursor: default; }
 }
 @media (max-width:359px) {
   .settings-panels { padding:14px 12px 20px; }
-  .topbar .model-button { padding:6px 10px; gap:5px; font-size:.86rem; }
-  .chat-starters button { gap:9px; font-size:.91rem; }
+  .topbar { grid-template-columns:44px minmax(0,1fr) 44px; gap:3px; padding-inline:8px; }
+  .topbar .model-button { padding:6px 8px; gap:5px; font-size:.86rem; }
+  .empty-state h2 { font-size:clamp(1.38rem,7.5vw,1.65rem); }
+  .chat-starters button { grid-template-columns:34px minmax(0,1fr) 10px; gap:8px; font-size:.91rem; line-height:1.28; }
+  .chat-starters svg { width:34px; height:34px; padding:7px; }
   .settings-item,.github-connect-card { padding:12px; }
   .settings-tab { font-size:.78rem; }
   .library-layout-choices .theme-choice { padding:5px 2px; font-size:.75rem; }
@@ -389,7 +392,7 @@ button:disabled { cursor: default; }
 @media (min-height:521px) and (max-height:660px) {
   #app:not(.project-active) .empty-state .empty-help { display:none; }
 }
-@media (max-height:610px) {
+@media (max-height:610px), (max-width:359px) and (max-height:645px) {
   .empty-state .wordmark { display:none; }
 }
 @media (max-height:520px) {

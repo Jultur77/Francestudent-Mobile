@@ -102,13 +102,14 @@ async function scenario(browser, width, height, colorScheme) {
   const firstIdeas = await ideas();
   assert.deepEqual(firstIdeas, ["Trouver une idée de repas","Rédiger un message","Comprendre une notion"]);
   await page.waitForFunction(()=>document.querySelector("#empty-state .desk-art").naturalWidth > 0);
-  assert.ok(await page.evaluate(()=>{
+  const clipped = await page.evaluate(()=>{
     const region = $("messages").getBoundingClientRect();
-    return [...document.querySelectorAll("[data-starter],#more-starters")].every(button => {
+    return [...document.querySelectorAll("[data-starter],#more-starters")].filter(button => {
       const box = button.getBoundingClientRect();
-      return box.height >= 44 && box.top >= region.top - 1 && box.bottom <= region.bottom + 1;
-    });
-  }), "Suggestions ou bouton Autres idées masqués");
+      return box.height < 44 || box.top < region.top - 1 || box.bottom > region.bottom + 1;
+    }).map(button=>button.textContent.trim());
+  });
+  assert.deepEqual(clipped, [], "Commandes masquées en "+width+" × "+height+" : "+clipped.join(", "));
   await page.fill("#prompt","des tomates et du riz");
   await click("[data-starter]");
   const draft = await page.inputValue("#prompt");
