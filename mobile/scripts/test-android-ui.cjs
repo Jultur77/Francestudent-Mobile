@@ -27,6 +27,11 @@ async function scenario(browser, width, height, colorScheme) {
     window.invocations = [];
     window.Capacitor = {getPlatform:()=>"android", isNativePlatform:()=>true, Plugins:{
       SessionVault:{read:async()=>({})},
+      // The injected Android bridge returns a handle synchronously, unlike the npm proxy.
+      ReplyNotifications:{addListener(event) {
+        window.replyEvent = event;
+        return {remove:async()=>{}};
+      }},
       GitHubMcp:{
         refresh:async()=>({}),
         connect:async()=>({login:"demo",version:"2025-11-25",tools:[{name:"get_me",inputSchema:{type:"object"}}]}),
@@ -42,6 +47,8 @@ async function scenario(browser, width, height, colorScheme) {
   };
   await page.goto("https://localhost/");
   await page.waitForSelector("#login-screen:not(.hidden)");
+  assert.equal(await page.evaluate(()=>window.replyEvent),"openReply");
+  assert.equal(await page.textContent("#login-error"),"");
   assert.equal(await page.locator(".cookie-login").count(),0);
   await inside("#password-input");
   await click("#password-reveal");

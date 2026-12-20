@@ -45,7 +45,9 @@ public class AndroidSmokeTest {
                 }
             });
             waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
-            assertEquals("true", evaluate(app, "onAndroid() && !document.querySelector('.cookie-login') && !$('login-error').textContent"));
+            assertEquals("Capacitor platform", "true", evaluate(app, "onAndroid()"));
+            assertEquals("Login initialized", "true", evaluate(app, "!$('login-error').textContent"));
+            assertEquals("No session cookie field", "true", evaluate(app, "!document.querySelector('.cookie-login')"));
             assertEquals("\"password\"", evaluate(app, "$('password-input').type"));
             assertEquals("\"text\"", evaluate(app, "$('password-reveal').click(); $('password-input').type"));
             assertEquals("\"password\"", evaluate(app, "$('password-reveal').click(); $('password-input').type"));

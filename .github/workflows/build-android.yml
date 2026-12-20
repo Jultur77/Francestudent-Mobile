@@ -52,7 +52,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
@@ -63,7 +63,18 @@ jobs:
         run: npm run test:ui
       - run: npm run sync
       - name: Compiler APK de vérification
-        run: cd android && chmod +x gradlew && ./gradlew :app:testDebugUnitTest assembleDebug --no-daemon
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleDebugAndroidTest assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle-debug.log"; then
+              break
+            fi
+            if [ "$attempt" = 3 ] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$RUNNER_TEMP/gradle-debug.log"; then exit 1; fi
+            echo "Dépôt de dépendances temporairement indisponible. Nouvelle tentative après une pause."
+            sleep "$((30 * attempt))"
+          done
       - name: Vérifier l’APK debug
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
@@ -90,8 +101,8 @@ jobs:
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          trap 'adb emu kill || true' EXIT
           emulator_pid=$!
+          trap 'adb emu kill || true' EXIT
           for attempt in {1..90}; do
             kill -0 "$emulator_pid" || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
             if adb get-state 2>/dev/null | grep -qx device; then break; fi

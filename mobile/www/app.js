@@ -24,9 +24,15 @@ function bindEvents() {
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
   if (onAndroid()) {
     document.documentElement.classList.add("native-android");
-    replyNotifications()?.addListener("openReply", openReplyNotification)?.catch(() => {
+    // The injected bridge returns a listener handle. The npm proxy returns a promise.
+    // A notification failure must not block binding the login form.
+    const notificationError = () => {
       $("completion-notifications-status").textContent = "Ouverture depuis les notifications indisponible.";
-    });
+    };
+    try {
+      const listener = replyNotifications()?.addListener("openReply", openReplyNotification);
+      Promise.resolve(listener).catch(notificationError);
+    } catch { notificationError(); }
     const viewport = window.visualViewport;
     const updateViewport = () => {
       const height = Math.min(innerHeight, viewport?.height || innerHeight);
