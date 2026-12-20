@@ -889,6 +889,9 @@ async function sendMessage() {
   }
   const githubProfile = typeof githubState !== "undefined" && githubState.draft ? githubState.profile : null;
   if (githubProfile) sentText = githubPrompt(sentText);
+  else if (!powerpoint && !STUDY_MODES[studyKey] && typeof filePromptPrefix === "function") {
+    sentText = filePromptPrefix(text) + sentText;
+  }
   const userMessage = { role: "user", content: display };
   if (sentText !== display) userMessage.prompt = sentText;
   if (files.length) userMessage.attachments = files.map(file => ({ id: file.id, name: file.name, kind: file.kind, mime: file.mime, size: file.size, data: file.data, previewId: file.previewId || null }));

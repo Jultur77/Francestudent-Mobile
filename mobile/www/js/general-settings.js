@@ -57,7 +57,6 @@ async function saveGeneralSettings(event) {
     generalPersonalization = { ...generalPersonalization, gptReasoning: reasoning, customInstructions };
     // Une modification explicite remplace aussi la consigne automatique des fichiers.
     store.customInstructionsManaged = true;
-    store.fileInstrSynced = true;
     saveStore();
     generalStatus("personalization-status", "Préférences enregistrées sur ton compte.");
   } catch (err) {

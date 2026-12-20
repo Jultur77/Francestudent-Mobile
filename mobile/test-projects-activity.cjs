@@ -22,7 +22,6 @@ assert.equal(summary.peak.date, '2026-10-28');
 assert.equal(vm.runInContext('summarizeActivity({}).lifetime', context), null);
 vm.runInContext(`
   syncImageTool = async () => {};
-  syncFileInstructions = async () => {};
   imagePromptPrefix = () => '';
   globalThis.sent = null;
   apiFetch = async (path, opts) => { globalThis.sent = JSON.parse(opts.body); return {ok:false,status:418,text:async()=>''}; };

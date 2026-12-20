@@ -95,6 +95,7 @@ function settingsImageModelList() {
 }
 
 function applyImageSettingsChange() {
+  store.imageSettingsPending = true;
   store.imageToolSynced = null;
   saveStore();
   if (typeof renderImageModel === "function") renderImageModel();

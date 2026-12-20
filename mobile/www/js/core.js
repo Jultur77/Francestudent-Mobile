@@ -66,6 +66,7 @@ function loadStore() {
     imageMode: saved.imageMode === true,
     powerpointMode: false,
     imageTool: saved.imageTool !== false,
+    imageSettingsPending: saved.imageSettingsPending === true,
     studyMode: ["fiches", "quiz", "cartes"].includes(saved.studyMode) ? saved.studyMode : "",
     imageModel: typeof saved.imageModel === "string" && saved.imageModel ? saved.imageModel : "gpt-image-2.5-flare",
     imageModelsCache: Array.isArray(saved.imageModelsCache) ? saved.imageModelsCache.filter(m => m && typeof m.id === "string") : [],
@@ -205,16 +206,23 @@ function clientHeaders() {
   };
 }
 
+let refreshingAccess = null;
 async function getAccessToken(force = false) {
+  if (refreshingAccess && refreshingAccess.session === store.session) return refreshingAccess.request;
   if (!force && auth.accessToken && auth.expiresAt - Date.now() > TOKEN_MARGIN_MS) {
     return auth.accessToken;
   }
   if (!store.session) throw authError("Reconnecte-toi pour continuer.");
-  const session = store.session;
+  const entry = {session:store.session, request:requestAccessToken(store.session)};
+  refreshingAccess = entry;
+  try { return await entry.request; }
+  finally { if (refreshingAccess === entry) refreshingAccess = null; }
+}
 
+async function requestAccessToken(session) {
   const headers = {
     Accept: "*/*",
-    Cookie: SESSION_COOKIE + "=" + store.session + "; francestudent-device-id=" + store.deviceId,
+    Cookie: SESSION_COOKIE + "=" + session + "; francestudent-device-id=" + store.deviceId,
     ...clientHeaders()
   };
   let status;
@@ -341,7 +349,9 @@ async function nativeStreamingFetch(url, options) {
 async function nativeUpload(path, { fileName, mime, dataBase64 }, retried = false) {
   const plugin = window.Capacitor?.Plugins?.ChatStream;
   if (window.Capacitor?.getPlatform?.() !== "android" || !plugin || typeof plugin.upload !== "function") return null;
+  const session = store.session;
   const token = await getAccessToken(retried);
+  if (session !== store.session) throw authError("Compte modifié.");
   const result = await plugin.upload({
     url: API_URL + path,
     headers: {
@@ -355,6 +365,7 @@ async function nativeUpload(path, { fileName, mime, dataBase64 }, retried = fals
     mime,
     dataBase64
   });
+  if (session !== store.session) throw authError("Compte modifié.");
   if (Number(result.status) === 401 && !retried) {
     return nativeUpload(path, { fileName, mime, dataBase64 }, true);
   }

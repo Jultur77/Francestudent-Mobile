@@ -137,7 +137,10 @@ function githubPrompt(text) {
 function offerGithubAction(bubble, conversation, content, profile) {
   if (!profile || profile !== githubState.profile || currentId !== conversation.id) return;
   const proposal = githubProposal(content, profile.tools);
-  if (!proposal) return;
+  if (!proposal) {
+    bubble.append(settingsEl("p", "settings-hint", "Aucune action GitHub exécutée. Active GitHub à nouveau pour demander une opération."));
+    return;
+  }
   const review = settingsButton("Examiner sur GitHub · " + proposal.name, "github-review", async () => {
     if (busy || currentId !== conversation.id || profile !== githubState.profile) return showToast("Demande expirée. Relance la demande GitHub.",true);
     review.disabled = true;

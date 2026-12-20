@@ -315,7 +315,10 @@ async function activateSession(session) {
   if (store.session !== session) {
     store.webSearchMode = "open";
     store.customInstructionsManaged = false;
-    store.fileInstrSynced = false;
+    store.imageSettingsPending = false;
+    store.imageToolSynced = null;
+    if (typeof resetGithub === "function" && onAndroid()) resetGithub();
+    if (typeof streamChat === "function") streamChat.sourceUploads?.clear();
   }
   store.profile = null;
   store.avatar = "";
@@ -424,7 +427,7 @@ async function logout() {
   store.session = "";
   store.profile = null;
   store.customInstructionsManaged = false;
-  store.fileInstrSynced = false;
+  store.imageSettingsPending = false;
   store.webSearchMode = "open";
   auth.accessToken = "";
   auth.expiresAt = 0;
