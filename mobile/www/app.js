@@ -33,6 +33,9 @@ function bindEvents() {
       const listener = replyNotifications()?.addListener("openReply", openReplyNotification);
       Promise.resolve(listener).catch(notificationError);
     } catch { notificationError(); }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && nativeDictation?.started) stopDictation();
+    });
     const viewport = window.visualViewport;
     const updateViewport = () => {
       const height = Math.min(innerHeight, viewport?.height || innerHeight);
@@ -299,6 +302,7 @@ function handleAndroidBack() {
   if (settingsOpen()) { closeSettings(); return true; }
   if ($("sidebar").classList.contains("open")) { closeSidebar(); return true; }
   if (currentId && !busy) {
+    stopDictation();
     currentId = null;
     renderMessages();
     renderHistory();

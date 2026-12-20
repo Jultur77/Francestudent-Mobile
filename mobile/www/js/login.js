@@ -380,6 +380,7 @@ async function cookieLogin(event) {
 }
 
 async function logout() {
+  if (typeof stopDictation === "function") stopDictation();
   if (busy) {
     stopGeneration();
     showToast("Arrêt en cours. Déconnecte-toi une fois la réponse arrêtée.");

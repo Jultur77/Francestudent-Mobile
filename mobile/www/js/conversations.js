@@ -628,6 +628,7 @@ async function loadConversationFromServer(conversation) {
 }
 
 async function openConversation(id) {
+  if (typeof stopDictation === "function") stopDictation();
   if (busy) return;
   currentId = id;
   const conversation = currentConversation();
@@ -650,6 +651,7 @@ async function openConversation(id) {
 }
 
 function newConversation() {
+  if (typeof stopDictation === "function") stopDictation();
   if (busy) return;
   currentId = null;
   if (defaultAgentValid() && store.agentId !== store.defaultAgentId) {

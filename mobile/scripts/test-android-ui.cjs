@@ -56,9 +56,24 @@ async function scenario(browser, width, height, colorScheme) {
   await click("#password-reveal");
   assert.equal(await page.getAttribute("#password-input","type"), "password");
   await page.evaluate(() => {
-    settingsApi = async path => path === "/mcp/servers" ? [
-      {id:"test",server_label:"Calendrier",server_url:"https://example.org/mcp",enabled:true}
-    ] : {data:[]};
+    const server = {id:"test",server_label:"Calendrier",server_url:"https://example.org/mcp",enabled:true,
+      available_tools:[{name:"cached"}]};
+    window.discoveryCount = 0;
+    settingsApi = async (path,options) => {
+      if (path === "/mcp/servers") return [{...server}];
+      if (path === "/mcp/servers/test/discover" && options.method === "POST") {
+        window.discoveryCount++;
+        if (window.discoveryCount === 1) return {tools:[]};
+        if (window.discoveryCount === 2) throw new Error("Hors ligne");
+        return {tools:[{name:"agenda"}]};
+      }
+      if (path === "/mcp/servers/test" && options.method === "POST") {
+        window.lastChange = JSON.parse(options.body);
+        Object.assign(server, window.lastChange);
+        return server;
+      }
+      return {data:[]};
+    };
     store.profile={name:"Camille",email:"demo@example.org"};
     agents=[{id:-1002,name:"FranceStudent",available:true}];
     store.agentId=-1002;
@@ -78,6 +93,15 @@ async function scenario(browser, width, height, colorScheme) {
   await page.press("#prompt","End");
   await page.press("#prompt","Enter");
   assert.equal(await page.inputValue("#prompt"),"Ligne 1\n");
+  for (const [button,dialog] of [["projects-open","projects-window"],["library-open","file-library"],["france-ide-open","france-ide"]]) {
+    if (width <= 768) await click("#menu-toggle");
+    await click("#"+button);
+    await page.waitForSelector("#"+dialog+"[open]");
+    await inside("#"+dialog);
+    assert.equal(await page.evaluate(()=>handleAndroidBack()),true);
+    await page.waitForSelector("#"+dialog+"[open]",{state:"detached"});
+    await page.evaluate(()=>closeSidebar());
+  }
   await page.evaluate(()=>openSettings("account"));
   for (const tab of ["account","general","skills","mcp"]) {
     await inside("#tab-"+tab);
@@ -85,6 +109,26 @@ async function scenario(browser, width, height, colorScheme) {
     assert.equal(await page.getAttribute("#tab-"+tab,"aria-selected"),"true");
   }
   await inside("#github-connect");
+  const server = page.locator('[data-mcp-id="test"]');
+  const status = server.locator('[role="status"]');
+  assert.match(await status.textContent(), /non testée/);
+  const discover = server.getByRole("button",{name:"Tester la connexion"});
+  await discover.click();
+  assert.match(await status.textContent(), /Aucun outil confirmé/);
+  await discover.click();
+  assert.match(await status.textContent(), /non vérifiée/);
+  assert.match(await server.textContent(), /Hors ligne/);
+  await discover.click();
+  assert.match(await status.textContent(), /Découverte réussie/);
+  assert.match(await server.textContent(), /agenda/);
+  assert.doesNotMatch(await server.textContent(), /cached/);
+  await server.getByRole("button",{name:"Modifier"}).click();
+  await server.locator("form.mcp-update input.settings-input").fill("Mon-agenda");
+  await server.getByRole("button",{name:"Enregistrer"}).click();
+  assert.deepEqual(await page.evaluate(()=>window.lastChange),{
+    server_label:"Mon-agenda",server_description:"",require_approval:"always"
+  });
+  assert.match(await server.textContent(), /Mon-agenda/);
   await click("#mcp-add");
   await page.waitForSelector("#mcp-wizard[open]");
   assert.equal(await page.evaluate(()=>handleAndroidBack()),true);

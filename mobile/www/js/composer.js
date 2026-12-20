@@ -697,57 +697,83 @@ function nativeSpeechPlugin() {
   return typeof cap.registerPlugin === "function" ? cap.registerPlugin("SpeechRecognition") : null;
 }
 
-async function stopNativeDictation() {
+async function stopNativeDictation(stopMicrophone = true) {
   const session = nativeDictation;
   if (!session) return;
   nativeDictation = null;
+  clearTimeout(session.finalTimer);
+  clearTimeout(session.timeout);
   setMicState(false);
-  try {
-    await session.plugin.removeAllListeners();
-  } catch {
+  for (const handle of session.handles) {
+    Promise.resolve().then(() => handle.remove()).catch(() => {});
   }
+  if (!stopMicrophone || !session.started) return;
   try {
     await Promise.race([session.plugin.stop(), new Promise(resolve => setTimeout(resolve, 1500))]);
   } catch {
+    showToast("Impossible de confirmer l’arrêt du micro. Vérifie les réglages Android.", true);
   }
 }
 
 async function startNativeDictation(plugin) {
+  if (nativeDictation) return true;
+  const session = {plugin, handles:[], started:false};
+  nativeDictation = session;
+  const active = () => nativeDictation === session;
+  const listen = async (event, callback) => {
+    const handle = await plugin.addListener(event, callback);
+    if (!active()) { await handle.remove(); return; }
+    session.handles.push(handle);
+  };
   try {
     const availability = await plugin.available();
-    if (!availability || !availability.available) return false;
+    if (!active()) return true;
+    if (!availability?.available) { nativeDictation = null; return false; }
     let status = await plugin.checkPermissions();
-    if (!status || status.speechRecognition !== "granted") status = await plugin.requestPermissions();
-    if (!status || status.speechRecognition !== "granted") {
-      alert("L'accès au micro a été refusé.");
+    if (!active()) return true;
+    if (status?.speechRecognition !== "granted") status = await plugin.requestPermissions();
+    if (!active()) return true;
+    if (status?.speechRecognition !== "granted") {
+      await stopNativeDictation(false);
+      showToast("Le micro est désactivé. Autorise-le dans les paramètres Android pour dicter.", true);
       return true;
     }
     const prompt = $("prompt");
-    const base = prompt.value && !/\s$/.test(prompt.value) ? prompt.value + " " : prompt.value;
-    const session = { plugin };
-    await plugin.removeAllListeners();
-    nativeDictation = session;
-    setMicState(true);
-    await plugin.addListener("partialResults", data => {
-      if (nativeDictation !== session) return;
-      const text = data && Array.isArray(data.matches) ? data.matches[0] || "" : "";
-      prompt.value = base + text;
+    let last = prompt.value;
+    const base = last && !/\s$/.test(last) ? last + " " : last;
+    await listen("partialResults", data => {
+      if (!active()) return;
+      if (prompt.value !== last) { stopNativeDictation(); return; }
+      const text = Array.isArray(data?.matches) ? data.matches[0] : "";
+      if (!text) return;
+      last = prompt.value = base + text;
       resizePrompt();
       updateSendButton();
     });
-    await plugin.addListener("listeningState", data => {
-      if (data && data.status === "stopped" && nativeDictation === session) {
-        nativeDictation = null;
-        setMicState(false);
-        plugin.removeAllListeners().catch(() => {});
-      }
+    if (!active()) return true;
+    await listen("listeningState", data => {
+      if (data?.status !== "stopped" || !active()) return;
+      // Android may send the final recognition result after onEndOfSpeech.
+      setMicState(false);
+      clearTimeout(session.finalTimer);
+      session.finalTimer = setTimeout(() => { if (active()) stopNativeDictation(false); }, 1500);
     });
+    if (!active()) return true;
+    if (document.hidden) { await stopNativeDictation(false); return true; }
+    session.started = true;
+    setMicState(true);
+    session.timeout = setTimeout(() => {
+      if (!active()) return;
+      stopNativeDictation();
+      showToast("Dictée interrompue. Touche le micro pour reprendre.");
+    }, 120000);
     await plugin.start({ language: "fr-FR", maxResults: 1, partialResults: true, popup: false });
     return true;
-  } catch (error) {
-    nativeDictation = null;
-    setMicState(false);
-    alert("Impossible de démarrer la dictée : " + (error && error.message ? error.message : error));
+  } catch {
+    if (active()) {
+      await stopNativeDictation();
+      showToast("La dictée est indisponible. Vérifie le micro et le service vocal de l’appareil.", true);
+    }
     return true;
   }
 }
@@ -765,8 +791,9 @@ function stopDictation() {
 
 async function toggleDictation() {
   if (nativeDictation) {
-    await stopNativeDictation();
-    return;
+    const ending = Boolean(nativeDictation.finalTimer);
+    await stopNativeDictation(!ending);
+    if (!ending) return;
   }
   if (recognition) {
     recognition.stop();

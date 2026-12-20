@@ -109,6 +109,7 @@ function mergeProjectChats(projectId, chats) {
 }
 
 async function openProject(id) {
+  if (typeof stopDictation === "function") stopDictation();
   if (busy) throw new Error("Attends la fin de la réponse en cours.");
   const session = store.session;
   const project = await settingsApi(projectRoute(id));
@@ -220,6 +221,7 @@ async function deleteProject() {
 }
 
 function leaveProject() {
+  if (typeof stopDictation === "function") stopDictation();
   if (busy) return;
   currentProject = null;
   newConversation();
