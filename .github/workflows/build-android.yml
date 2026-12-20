@@ -18,6 +18,17 @@ on:
       - 'mobile/scripts/**'
       - 'mobile/test-*.cjs'
       - '.github/workflows/build-android.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'mobile/www/**'
+      - 'mobile/android-native/**'
+      - 'mobile/package*.json'
+      - 'mobile/capacitor.config.json'
+      - 'mobile/android-version.json'
+      - 'mobile/scripts/**'
+      - 'mobile/test-*.cjs'
+      - '.github/workflows/build-android.yml'
 permissions:
   contents: read
 jobs:
@@ -39,17 +50,27 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - run: npm ci
-      - run: node test-ide-link.cjs && node test-ide-link-remembered.cjs && node test-android-release.cjs
-      - name: Tous les tests (informatif, bloquant uniquement pour la release)
-        continue-on-error: true
+      - name: Tests de non-régression
         run: npm test
-      - run: node scripts/prepare-android.cjs
+      - run: npm run sync
       - name: Compiler APK de vérification
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - name: Vérifier l’APK debug
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          "$BT/apksigner" verify --verbose "$APK"
+          "$BT/aapt2" dump badging "$APK" > "$RUNNER_TEMP/debug-badging.txt"
+          grep -q "package: name='org.francestudent.chat'" "$RUNNER_TEMP/debug-badging.txt"
+          grep -q 'application-debuggable' "$RUNNER_TEMP/debug-badging.txt"
+          sha256sum "$APK"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: FranceStudent-Android-debug
