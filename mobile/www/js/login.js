@@ -9,13 +9,25 @@ function showLogin(message) {
 }
 
 async function showApp() {
+  const restoring = Boolean(store.profile?.email);
+  if (restoring) {
+    $("login-screen").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    renderMessages();
+    renderHistory();
+    renderProfile();
+    $("startup-screen")?.remove();
+  }
+  const profileReady = await loadProfile();
+  if (!profileReady && !store.profile?.email) {
+    showLogin("Impossible de charger ton compte. Vérifie ta connexion et réessaie.");
+    return;
+  }
   $("login-screen").classList.add("hidden");
   $("app").classList.remove("hidden");
-  renderHistory();
-  renderMessages();
+  if (!restoring) { renderHistory(); renderMessages(); }
   updateSendButton();
   renderProfile();
-  const profileReady = await loadProfile();
   syncConversationsFromServer();
   await loadAgents();
   if (profileReady && typeof resumeSavedResponse === 'function') resumeSavedResponse();
@@ -71,6 +83,7 @@ function createLoginSession() {
 
   async function request(url, { method = "GET", data, headers = {}, referer } = {}) {
     const target = new URL(url);
+    if (target.protocol !== "https:" || target.username || target.password) throw authError("Adresse de connexion non prise en charge.");
     const jar = jarFor(target.host);
     const cookie = [...jar].map(([name, value]) => name + "=" + value).join("; ");
     let response;
@@ -227,7 +240,7 @@ function pageText(doc) {
 function checkPage(response) {
   const blocked = headerValue(response.headers, "cf-mitigated") === "challenge" ||
     ([403, 429, 503].includes(response.status) && /just a moment|cf-chl|attention required|cloudflare/i.test(response.body));
-  if (blocked) throw authError("Cloudflare bloque la connexion automatique. Utilise le cookie de session.");
+  if (blocked) throw authError("Cloudflare bloque la connexion automatique. Termine la connexion sur le site FranceStudent.");
   if (response.status >= 400) throw authError("La page de connexion a répondu HTTP " + response.status + ".");
 }
 
@@ -266,8 +279,10 @@ async function loginWithPassword(email, password) {
         throw authError("Identifiants refusés" + (detail ? " : " + detail : "."));
       }
       if (doc.querySelector(".g-recaptcha, .h-captcha, .cf-turnstile")) {
-        throw authError("La page de connexion demande un captcha. Utilise le cookie de session.");
+        throw authError("La page de connexion demande un captcha. Termine la connexion sur le site FranceStudent.");
       }
+      if (loginForm.form.method !== "POST" || new URL(loginForm.form.action).origin !== new URL(response.url).origin)
+        throw authError("Formulaire de connexion non pris en charge.");
       submitted = true;
       response = await submitForm(session, loginForm.form, buildLoginBody(loginForm, email, password), response.url, stop);
       continue;
@@ -275,7 +290,7 @@ async function loginWithPassword(email, password) {
 
     const text = pageText(doc);
     if (submitted && /double authentification|authentification (?:à|a) deux|two-?factor|\b2fa\b|code de v[ée]rification|authenticator|totp/i.test(text)) {
-      throw authError("Double authentification requise : non prise en charge. Utilise le cookie de session.");
+      throw authError("Double authentification requise : non prise en charge. Termine la connexion sur le site FranceStudent.");
     }
 
     const consent = findConsentForm(forms);
@@ -298,11 +313,15 @@ async function activateSession(session) {
     store.customInstructionsManaged = false;
     store.fileInstrSynced = false;
   }
+  store.profile = null;
+  store.avatar = "";
+  currentId = null;
   store.session = session;
   auth.accessToken = "";
   auth.expiresAt = 0;
   try {
     await getAccessToken(true);
+    if (onAndroid()) await window.Capacitor.Plugins.SessionVault.save({value: session});
   } catch (error) {
     store.session = "";
     throw error;
@@ -354,11 +373,43 @@ async function cookieLogin(event) {
 }
 
 async function logout() {
-  try { if (typeof forgetRememberedLink === "function") await forgetRememberedLink(); }
+  if (busy) {
+    stopGeneration();
+    showToast("Arrêt en cours. Déconnecte-toi une fois la réponse arrêtée.");
+    return;
+  }
+  try {
+    if (onAndroid()) {
+      await window.Capacitor.Plugins.GitHubMcp?.disconnect();
+      await window.Capacitor.Plugins.SessionVault.remove();
+    }
+    if (typeof forgetRememberedLink === "function") await forgetRememberedLink(); }
   catch (error) { if (typeof showToast === "function") showToast(error.message); return; }
   document.getElementById("france-ide")?.close();
   if (typeof franceIDESession !== "undefined") franceIDESession = null;
-  if (busy) stopGeneration();
+  await conversationWrite;
+  historyKey = "signed-out";
+  store.conversations = [];
+  store.avatar = "";
+  store.imageModelsCache = [];
+  currentId = null;
+  currentProject = null;
+  accountProjects = [];
+  accountSkillsMobile = [];
+  $("account-skills-list").replaceChildren();
+  $("mcp-list").replaceChildren();
+  agents = [];
+  pendingFiles = [];
+  $("prompt").value = "";
+  $("email-input").value = "";
+  $("password-input").value = "";
+  $("search-input").value = "";
+  historyQuery = "";
+  renderAttachments();
+  renderHistory();
+  renderMessages();
+  if (typeof streamChat === "function") streamChat.sourceUploads?.clear();
+  closeSettings();
   store.session = "";
   store.profile = null;
   store.customInstructionsManaged = false;

@@ -21,7 +21,7 @@ function appendMessage(role, content, index, animate = true) {
   else bubble.textContent = content;
   row.appendChild(bubble);
   $("messages").appendChild(row);
-  scrollToBottom();
+  if (animate) scrollToBottom();
   return bubble;
 }
 
@@ -322,6 +322,7 @@ function renderMessages() {
     if (message.role === "user") addUserActions(bubble.parentElement, index);
   });
   renderConversationModel();
+  scrollToBottom();
 }
 
 let historyQuery = "";
@@ -513,11 +514,13 @@ function serverTime(value) {
 
 async function syncConversationsFromServer() {
   if (serverSyncRunning || !store.session) return;
+  const session = store.session;
   serverSyncRunning = true;
   try {
     const response = await apiFetch("/chats?limit=100&sortedBy=lastMessageAt");
     if (!response.ok) return;
     const data = await response.json().catch(() => null);
+    if (session !== store.session) return;
     const chats = data && Array.isArray(data.chats) ? data.chats : [];
     let changed = false;
     for (const chat of chats) {
@@ -566,10 +569,12 @@ async function syncConversationsFromServer() {
 
 async function loadConversationFromServer(conversation) {
   if (!conversation || !conversation.chatId) return false;
+  const session = store.session;
   try {
     const response = await apiFetch("/chats/" + encodeURIComponent(conversation.chatId));
     if (!response.ok) return false;
     const detail = await response.json().catch(() => null);
+    if (session !== store.session || conversation.pendingResponse) return false;
     const list = detail && Array.isArray(detail.chatMessages) ? detail.chatMessages.slice() : [];
     list.sort((a, b) => serverTime(a.createdAt) - serverTime(b.createdAt));
     const messages = [];
@@ -625,6 +630,11 @@ async function openConversation(id) {
   if (busy) return;
   currentId = id;
   const conversation = currentConversation();
+  if (conversation && typeof currentProject !== "undefined" && (currentProject?.id || null) !== (conversation.projectId || null)) {
+    currentProject = conversation.projectId
+      ? accountProjects.find(project => project.id === conversation.projectId) || {id:conversation.projectId, name:"Projet associé"}
+      : null;
+  }
   if (conversation && agents.some(a => a.id === conversation.agentId && a.available)) {
     store.agentId = conversation.agentId;
     saveStore();
@@ -702,12 +712,17 @@ function renderProfile() {
 }
 
 async function loadProfile() {
+  const session = store.session;
   let loaded = false;
   try {
     const response = await apiFetch("/user/me");
     if (!response.ok) return;
     const data = await response.json();
     if (!data || typeof data !== "object") return;
+    if (!data.email || session !== store.session) return false;
+    if (store.profile?.email !== data.email) store.avatar = "";
+    await selectAccountHistory(data.email);
+    if (session !== store.session) return false;
     store.profile = { name: String(data.name || ""), email: String(data.email || "") };
     saveStore();
     loaded = true;

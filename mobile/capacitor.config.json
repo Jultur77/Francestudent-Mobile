@@ -3,6 +3,7 @@
   "appName": "FranceStudent Chat",
   "webDir": "www",
   "android": {
+    "loggingBehavior": "none",
     "allowMixedContent": false
   },
   "ios": {

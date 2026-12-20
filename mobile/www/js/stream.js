@@ -673,7 +673,10 @@ async function streamChat(conversation, text, attachments, onDelta, onEvent, res
       // L'erreur native porte le vrai état d'arrière-plan, même si visibilitychange a été différé.
       backgrounded = backgrounded || error.backgrounded === true;
       if (error.localPlugin || error.auth || (error.status && !(resume && [404,409,410].includes(error.status))) || error.fromStream || error.upload) throw error;
-      if (!backgrounded && window.Capacitor?.getPlatform?.() !== 'ios') throw error;
+      if (!backgrounded && window.Capacitor?.getPlatform?.() !== 'ios') {
+        if (latestOutput) error.partialOutput = latestOutput;
+        throw error;
+      }
       // Attendre le retour au premier plan avant les lectures de récupération.
       while (document.hidden && !stopRequested) await new Promise(resolve => setTimeout(resolve, 500));
       if (stopRequested) return latestOutput;
@@ -750,6 +753,7 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
   const images = [];
   const files = [];
   for (const file of list) {
+    if (stopRequested) return "";
     if (file.kind !== "image" && file.kind !== "file") continue;
     const id = await uploadAttachment(file);
     if (file.remoteKind === "image" || (!file.remoteKind && file.kind === "image")) images.push(id);
@@ -787,7 +791,9 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
       // Sans image source, la génération continue normalement.
     }
   }
+  if (stopRequested) return "";
   await syncImageTool(); await syncFileInstructions();
+  if (stopRequested) return "";
   const payload = {
     agentId: conversation.agentId,
     chatId: conversation.chatId || null,
@@ -847,7 +853,7 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
       if (type && type !== entry) entry += "(" + type + ")";
       if (data.error || (data.response && data.response.error)) entry += "!erreur";
     } else if (raw) {
-      entry += "[non-JSON:" + String(raw).slice(0, 40) + "]";
+      entry += "[non-JSON]";
     }
     if (streamLog[streamLog.length - 1] !== entry) streamLog.push(entry);
   };
@@ -862,7 +868,7 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
     }
     logEvent(name, data);
     if (!data || typeof data !== "object") return;
-    if (data.chat_id) {
+    if (data.chat_id && data.chat_id !== conversation.chatId) {
       conversation.chatId = data.chat_id;
       if (conversation.pendingResponse) saveStore();
     }

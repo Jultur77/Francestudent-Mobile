@@ -24,6 +24,28 @@ function makeId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2);
 }
 
+function onAndroid() {
+  return window.Capacitor?.getPlatform?.() === "android";
+}
+
+function storedPreferences() {
+  const snapshot = { ...store, conversations: conversationDatabase ? [] : store.conversations };
+  if (onAndroid()) delete snapshot.session;
+  return JSON.stringify(snapshot);
+}
+
+async function restoreAndroidSession() {
+  if (!onAndroid()) return;
+  const vault = window.Capacitor.Plugins?.SessionVault;
+  const previous = store.session;
+  store.session = "";
+  // Remove the old plaintext field even if the device keystore is unavailable.
+  localStorage.setItem(STORE_KEY, storedPreferences());
+  if (!vault) throw new Error("Stockage sécurisé indisponible. Mets à jour l’application.");
+  if (previous) await vault.save({value: previous});
+  store.session = (await vault.read()).value || "";
+}
+
 function loadStore() {
   let saved = {};
   try {
@@ -58,7 +80,28 @@ function loadStore() {
 // The old copy remains untouched until the first IndexedDB transaction commits.
 let conversationDatabase = null;
 let conversationWrite = null;
-let pendingConversations = null;
+let historyKey = "conversations";
+const pendingConversations = new Map();
+
+function accountHistoryKey(email) {
+  return "history:" + String(email || "").trim().toLowerCase();
+}
+
+async function selectAccountHistory(email) {
+  const next = accountHistoryKey(email);
+  if (!email || next === historyKey) return;
+  currentId = null;
+  store.conversations = [];
+  historyKey = next;
+  if (!conversationDatabase) return;
+  try {
+    await conversationWrite;
+    const saved = await conversationTransaction("readonly", db => db.get(next));
+    if (historyKey === next && Array.isArray(saved)) store.conversations = saved;
+  } catch {
+    storageWarning("Historique local indisponible. Relance l’application.");
+  }
+}
 let storageWarningAt = 0;
 function storageWarning(message) {
   if (Date.now() - storageWarningAt < 30000) return;
@@ -87,11 +130,23 @@ function conversationTransaction(mode, operation) {
 async function initializeConversationStorage() {
   try {
     conversationDatabase = await openConversationDatabase();
-    const saved = await conversationTransaction("readonly", objectStore => objectStore.get("conversations"));
+    if (store.profile?.email) historyKey = accountHistoryKey(store.profile.email);
+    let saved = await conversationTransaction("readonly", db => db.get(historyKey));
+    if (!saved && historyKey !== "conversations") {
+      // Only a known legacy owner can claim the unpartitioned archive.
+      const legacy = await conversationTransaction("readonly", db => db.get("conversations"));
+      if (Array.isArray(legacy)) {
+        await conversationTransaction("readwrite", db => {
+          db.put(legacy, historyKey);
+          return db.delete("conversations");
+        });
+        saved = legacy;
+      }
+    }
     if (Array.isArray(saved)) store.conversations = saved;
-    else await conversationTransaction("readwrite", objectStore => objectStore.put(store.conversations, "conversations"));
+    else await conversationTransaction("readwrite", objectStore => objectStore.put(store.conversations, historyKey));
     // Only now is it safe to remove the legacy copy from localStorage.
-    localStorage.setItem(STORE_KEY, JSON.stringify({ ...store, conversations: [] }));
+    localStorage.setItem(STORE_KEY, storedPreferences());
   } catch (error) {
     if (conversationDatabase) conversationDatabase.close();
     conversationDatabase = null;
@@ -101,27 +156,27 @@ async function initializeConversationStorage() {
 function saveStore() {
   let saved = true;
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(conversationDatabase ? { ...store, conversations: [] } : store));
+    localStorage.setItem(STORE_KEY, storedPreferences());
   } catch (error) {
     saved = false;
     storageWarning("Impossible d’enregistrer les réglages sur ce téléphone. Vérifie le stockage disponible.");
   }
   if (conversationDatabase) {
-    // Capture now so asynchronous writes cannot reorder or mutate earlier snapshots.
-    const snapshot = JSON.parse(JSON.stringify(store.conversations));
-    pendingConversations = snapshot;
-    if (!conversationWrite) {
-      conversationWrite = (async () => {
-        while (pendingConversations) {
-          const next = pendingConversations;
-          pendingConversations = null;
-          try { await conversationTransaction("readwrite", objectStore => objectStore.put(next, "conversations")); }
-          catch { storageWarning("Impossible d’enregistrer les discussions. Vérifie le stockage disponible sur le téléphone."); }
-        }
-      })().finally(() => { conversationWrite = null; });
-    }
+    // IndexedDB snapshots at put(). Coalesce only writes belonging to the same account.
+    pendingConversations.set(historyKey, store.conversations);
+    if (!conversationWrite) conversationWrite = drainConversationWrites();
   }
   return saved;
+}
+
+async function drainConversationWrites() {
+  while (pendingConversations.size) {
+    const [key, items] = pendingConversations.entries().next().value;
+    pendingConversations.delete(key);
+    try { await conversationTransaction("readwrite", db => db.put(items, key)); }
+    catch { storageWarning("Impossible d’enregistrer les discussions. Vérifie le stockage disponible."); }
+  }
+  conversationWrite = null;
 }
 
 function cleanSession(raw) {
@@ -154,7 +209,8 @@ async function getAccessToken(force = false) {
   if (!force && auth.accessToken && auth.expiresAt - Date.now() > TOKEN_MARGIN_MS) {
     return auth.accessToken;
   }
-  if (!store.session) throw authError("Aucune session : colle ton cookie de session.");
+  if (!store.session) throw authError("Reconnecte-toi pour continuer.");
+  const session = store.session;
 
   const headers = {
     Accept: "*/*",
@@ -190,8 +246,7 @@ async function getAccessToken(force = false) {
     if (/just a moment|cf-chl|attention required|cloudflare/i.test(body)) {
       throw authError("Cloudflare bloque l'application (HTTP " + status + ").");
     }
-    const detail = String(body || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 150);
-    throw authError("Session refusée (HTTP " + status + ")" + (detail ? " : " + detail : "."));
+    throw authError("Session refusée. Reconnecte-toi (HTTP " + status + ").");
   }
 
   let data;
@@ -204,6 +259,7 @@ async function getAccessToken(force = false) {
     throw authError("Aucun jeton reçu : session expirée ?");
   }
 
+  if (session !== store.session) throw authError("Compte modifié. Reconnecte-toi.");
   auth.accessToken = data.accessToken;
   auth.expiresAt = data.expiresAt
     ? Number(data.expiresAt) * 1000
@@ -243,16 +299,30 @@ async function nativeStreamingFetch(url, options) {
     throw Object.assign(new Error('Le module de réponse natif est indisponible. Ferme puis rouvre l’app après sa mise à jour.'), {localPlugin:true});
   }
   const failure = result => Object.assign(new TypeError(result.error || 'Connexion interrompue.'), { backgrounded: result.backgrounded === true });
-  const result = await plugin.start({url, method:options.method || 'POST', headers:options.headers, body:options.body});
+  const android = window.Capacitor.getPlatform?.() === "android";
+  const requestId = android && typeof makeId === "function" ? makeId() : null;
+  if (requestId) nativeStreamingFetch.activeId = requestId;
+  let result;
+  try {
+    result = await plugin.start({url, method:options.method || 'POST', headers:options.headers, body:options.body, ...(requestId ? {requestId} : {})});
+  } catch (error) {
+    if (nativeStreamingFetch.activeId === requestId) nativeStreamingFetch.activeId = null;
+    throw error;
+  }
+  const release = () => {
+    if (nativeStreamingFetch.activeId === requestId) nativeStreamingFetch.activeId = null;
+  };
+  if (!result.status) release();
   if (!result.status) throw failure(result);
   const reader = {
     async read() {
       const chunk = await plugin.read({id:result.id});
+      if (chunk.done || chunk.error) release();
       if (chunk.error) throw failure(chunk);
       if (chunk.done) return {done:true};
       return {done:false, value:Uint8Array.from(atob(chunk.data), c=>c.charCodeAt(0))};
     },
-    async cancel() { await plugin.cancel({id:result.id}); }
+    async cancel() { release(); await plugin.cancel({id:result.id}); }
   };
   return {status:result.status, ok:result.status>=200 && result.status<300,
     body:{getReader:()=>reader},
@@ -292,7 +362,10 @@ async function nativeUpload(path, { fileName, mime, dataBase64 }, retried = fals
 }
 
 async function apiFetch(path, { method = "GET", body, accept = "application/json", stream = false } = {}, retried = false) {
+  const session = store.session;
   const token = await getAccessToken(retried);
+  if (session !== store.session) throw authError("Compte modifié.");
+  if (stream && stopRequested) throw new Error("Génération arrêtée.");
   const headers = {
     Accept: accept,
     Authorization: "Bearer " + token,
@@ -302,6 +375,7 @@ async function apiFetch(path, { method = "GET", body, accept = "application/json
   if (!(typeof FormData !== "undefined" && body instanceof FormData)) headers["Content-Type"] = "application/json";
   const options = { method, body, headers };
   const response = stream ? await streamingFetch(API_URL + path, options) : await fetch(API_URL + path, options);
+  if (session !== store.session) throw authError("Compte modifié.");
   if (response.status === 401 && !retried) {
     if (stream && response.body?.getReader) await response.body.getReader().cancel().catch(()=>{});
     return apiFetch(path, { method, body, accept, stream }, true);

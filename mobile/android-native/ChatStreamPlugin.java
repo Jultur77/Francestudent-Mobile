@@ -42,7 +42,7 @@ public class ChatStreamPlugin extends Plugin {
     private String failure = null;
     private PluginCall pendingRead = null;
     private HttpURLConnection connection = null;
-    private Thread worker = null;
+    private PluginCall pendingStart;
 
     @PluginMethod
     public void configureNotifications(PluginCall call) {
@@ -65,7 +65,8 @@ public class ChatStreamPlugin extends Plugin {
             return;
         }
         String path = url.getPath() == null ? "" : url.getPath();
-        boolean allowed = "https".equals(url.getProtocol())
+        boolean allowed = url.getUserInfo() == null && (url.getPort() == -1 || url.getPort() == 443)
+            && "https".equals(url.getProtocol())
             && "api.francestudent.ai".equals(url.getHost())
             && (("POST".equals(method) && "/chats/stream".equals(path))
                 || ("GET".equals(method) && path.matches("^/chats/[^/]+/stream$")));
@@ -80,7 +81,8 @@ public class ChatStreamPlugin extends Plugin {
                 call.reject("Une réponse est déjà en cours.");
                 return;
             }
-            id = UUID.randomUUID().toString();
+            id = call.getString("requestId", UUID.randomUUID().toString());
+            pendingStart = call;
             streamId = id;
             active = true;
             finished = false;
@@ -95,38 +97,25 @@ public class ChatStreamPlugin extends Plugin {
 
         JSObject headers = call.getObject("headers", new JSObject());
         String body = call.getString("body", "");
-        worker = new Thread(() -> runStream(id, method, url, headers, body), "francestudent-chat-stream");
+        Thread worker = new Thread(() -> runStream(id, method, url, headers, body), "francestudent-chat-stream");
         worker.setDaemon(true);
         worker.start();
 
-        // Attendre le code HTTP (ou l'échec de connexion) avant de répondre,
-        // comme le plugin iPhone : JavaScript sait ainsi si le POST est parti.
-        synchronized (lock) {
-            while (active && !finished && statusFor(id) == 0) {
-                try {
-                    lock.wait(1000);
-                } catch (InterruptedException error) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-            }
-        }
-        JSObject result = new JSObject();
-        synchronized (lock) {
-            int status = statusFor(id);
-            result.put("id", id);
-            result.put("status", status);
-            result.put("backgrounded", wasBackgrounded);
-            if (status == 0) result.put("error", failure == null ? "Connexion interrompue." : failure);
-        }
-        call.resolve(result);
     }
 
-    // Code HTTP reçu pour ce flux, 0 tant qu'il n'est pas connu.
+    // Never block Capacitor’s plugin thread while waiting for headers.
+    // Cancel and lifecycle events must work even before the first byte.
     private int httpStatus = 0;
-
-    private int statusFor(String id) {
-        return id.equals(streamId) ? httpStatus : 0;
+    private void resolveStartLocked() {
+        if (pendingStart == null) return;
+        JSObject result = new JSObject();
+        result.put("id", streamId);
+        result.put("status", httpStatus);
+        result.put("backgrounded", wasBackgrounded);
+        if (httpStatus == 0) result.put("error", failure == null ? "Connexion interrompue." : failure);
+        PluginCall call = pendingStart;
+        pendingStart = null;
+        call.resolve(result);
     }
 
     private void runStream(String id, String method, URL url, JSObject headers, String body) {
@@ -134,10 +123,9 @@ public class ChatStreamPlugin extends Plugin {
         try {
             conn = (HttpURLConnection) url.openConnection();
             synchronized (lock) {
-                if (id.equals(streamId)) {
-                    connection = conn;
-                    httpStatus = 0;
-                }
+                if (!id.equals(streamId) || cancelled) return;
+                connection = conn;
+                httpStatus = 0;
             }
             conn.setConnectTimeout(30000);
             // Même patience que sur iPhone : une génération peut rester
@@ -165,8 +153,9 @@ public class ChatStreamPlugin extends Plugin {
             }
             int status = conn.getResponseCode();
             synchronized (lock) {
-                if (id.equals(streamId)) httpStatus = status;
-                lock.notifyAll();
+                if (!id.equals(streamId) || cancelled) return;
+                httpStatus = status;
+                resolveStartLocked();
             }
             InputStream input = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
             if (input != null) {
@@ -205,7 +194,7 @@ public class ChatStreamPlugin extends Plugin {
                     active = false;
                     connection = null;
                     flushLocked();
-                    lock.notifyAll();
+                    resolveStartLocked();
                 }
             }
             if (conn != null) conn.disconnect();
@@ -275,7 +264,8 @@ public class ChatStreamPlugin extends Plugin {
             return;
         }
         String path = url.getPath() == null ? "" : url.getPath();
-        boolean allowed = "https".equals(url.getProtocol())
+        boolean allowed = url.getUserInfo() == null && (url.getPort() == -1 || url.getPort() == 443)
+            && "https".equals(url.getProtocol())
             && "api.francestudent.ai".equals(url.getHost())
             && ("/files/upload".equals(path) || "/filesv2".equals(path));
         if (!allowed) {
@@ -379,7 +369,7 @@ public class ChatStreamPlugin extends Plugin {
                 conn = connection;
                 connection = null;
                 flushLocked();
-                lock.notifyAll();
+                resolveStartLocked();
             } else {
                 conn = null;
             }
@@ -406,7 +396,7 @@ public class ChatStreamPlugin extends Plugin {
             conn = connection;
             connection = null;
             flushLocked();
-            lock.notifyAll();
+            resolveStartLocked();
         }
         if (conn != null) conn.disconnect();
         super.handleOnDestroy();

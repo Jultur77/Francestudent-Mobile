@@ -311,5 +311,5 @@ function setupProjects() {
   $("project-editor-close").addEventListener("click", close);
   $("project-cancel").addEventListener("click", close);
   $("project-editor").addEventListener("cancel", event => { event.preventDefault(); close(); });
-  $("logout").addEventListener("click", () => { currentProject = null; currentId = null; accountProjects = []; renderProjectContext(); });
+
 }

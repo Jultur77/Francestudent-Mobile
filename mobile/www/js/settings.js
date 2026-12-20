@@ -766,7 +766,7 @@ function setupSettings() {
   $("mcp-edit").addEventListener("click", () => { if (!mcpSubmitting) showMcpStep(1); });
   document.querySelectorAll("[data-mcp-step]").forEach(button => button.addEventListener("click", () => { if (!mcpSubmitting) showMcpStep(Number(button.dataset.mcpStep)); }));
 
-  $("logout").addEventListener("click", closeSettings);
+
   document.addEventListener("keydown", settingsKeydown, true);
 }
 

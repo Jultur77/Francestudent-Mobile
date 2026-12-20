@@ -70,71 +70,27 @@ function prefersReducedMotion() {
   return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 
-// Affichage progressif mot par mot : le texte reçu est la cible, on en dévoile une partie croissante.
+// Keep only the newest SSE snapshot. A large burst must not create seconds of typing lag.
 function createTypewriter(onRender) {
-  let target = "";
-  let shown = 0;
-  let timer = null;
-  let finished = false;
-  let resolveDone = null;
-  // L'option Android « Supprimer les animations » active prefers-reduced-motion dans le WebView :
-  // on garde quand même l'affichage mot par mot, qui n'est pas une animation de mouvement.
-  const reduced = false;
-  const advance = (from, words) => {
-    let i = from;
-    for (let w = 0; w < words && i < target.length; w++) {
-      while (i < target.length && /\s/.test(target[i])) i++;
-      while (i < target.length && !/\s/.test(target[i])) i++;
-    }
-    return i;
-  };
-  const done = () => {
-    if (resolveDone) {
-      const resolve = resolveDone;
-      resolveDone = null;
-      resolve();
-    }
-  };
-  const tick = () => {
+  let latest = "", rendered = "", timer = null;
+  const flush = () => {
     timer = null;
-    if (stopRequested && shown < target.length) {
-      shown = target.length;
-      onRender(target);
+    if (latest !== rendered) {
+      rendered = latest;
+      onRender(latest);
     }
-    if (shown >= target.length) {
-      if (finished) done();
-      return;
-    }
-    const backlog = target.length - shown;
-    const words = backlog > 2000 ? 14 : backlog > 800 ? 6 : backlog > 300 ? 3 : backlog > 120 ? 2 : 1;
-    shown = advance(shown, words);
-    onRender(target.slice(0, shown));
-    timer = setTimeout(tick, 30);
+  };
+  const stop = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
   };
   return {
-    push(text) {
-      target = typeof text === "string" ? text : "";
-      if (reduced) {
-        shown = target.length;
-        onRender(target);
-        return;
-      }
-      if (!timer) timer = setTimeout(tick, 0);
+    push(value) {
+      latest = String(value || "");
+      if (timer === null) timer = setTimeout(flush, latest.length > 8000 ? 100 : 40);
     },
-    finish() {
-      finished = true;
-      if (reduced || shown >= target.length) return Promise.resolve();
-      return new Promise(resolve => {
-        resolveDone = resolve;
-        if (!timer) timer = setTimeout(tick, 0);
-      });
-    },
-    stop() {
-      if (timer) clearTimeout(timer);
-      timer = null;
-      shown = target.length;
-      done();
-    }
+    finish() { stop(); flush(); return Promise.resolve(); },
+    stop
   };
 }
 
@@ -263,8 +219,14 @@ async function runAssistant(conversation, text, images = [], resume = false) {
       hideImageGenPlaceholder(bubble);
     }
     bubble.classList.add("streaming");
-    bubble.innerHTML = renderMarkdown(partial, true);
-    scrollToBottom();
+    const box = $("messages");
+    const following = box.scrollHeight - box.clientHeight - box.scrollTop < 96;
+    if (partial.length > 8000) {
+      // Avoid reparsing the entire long document on every token.
+      if (!bubble.firstChild || bubble.firstChild.nodeType !== Node.TEXT_NODE) bubble.textContent = partial;
+      else bubble.firstChild.data = partial;
+    } else bubble.innerHTML = renderMarkdown(partial, true);
+    if (following) scrollToBottom();
   });
 
   try {
@@ -312,10 +274,7 @@ async function runAssistant(conversation, text, images = [], resume = false) {
     renderSources(false);
     let emptyText = "*Réponse vide.*";
     if (!answer && !generatedImages.length && !stopRequested) {
-      // Diagnostic : liste des événements reçus du serveur (voir stream.js).
-      const log = typeof window !== "undefined" && Array.isArray(window.__lastStreamLog) ? window.__lastStreamLog.join(" → ").replace(/`/g, "'").slice(-1500) : "";
-      emptyText = store.imageMode === true ? "*Aucune image reçue du serveur.*" : "*Réponse vide.*";
-      if (log) emptyText += "\n\nÉvénements reçus : `" + log + "`";
+      emptyText = store.imageMode === true ? "*Aucune image reçue. Réessaie avec un autre modèle.*" : "*Aucune réponse reçue. Réessaie dans un instant.*";
     }
     const content = answer || (generatedImages.length ? "" : stopRequested ? "*Génération arrêtée.*" : emptyText);
     bubble.innerHTML = renderMarkdown(content);

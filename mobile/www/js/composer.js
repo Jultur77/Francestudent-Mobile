@@ -826,15 +826,17 @@ function toggleWebDictation() {
 function stopGeneration() {
   if (!busy || stopRequested) return;
   stopRequested = true;
+  const id = typeof nativeStreamingFetch === "function" && nativeStreamingFetch.activeId;
+  if (id) window.Capacitor.Plugins.ChatStream.cancel({id}).catch(() => showToast("Arrêt local indisponible.", true));
   if (activeConversation) cancelStream(activeConversation.chatId);
 }
 
 async function sendMessage() {
-  if (currentConversation()?.pendingResponse) { showToast('Reprends ou annule la réponse en cours depuis la bibliothèque.'); return; }
   if (busy) {
     stopGeneration();
     return;
   }
+  if (currentConversation()?.pendingResponse) { showToast('Reprends ou annule la réponse en cours depuis la bibliothèque.'); return; }
   const prompt = $("prompt");
   const text = prompt.value.trim();
   const files = pendingFiles;

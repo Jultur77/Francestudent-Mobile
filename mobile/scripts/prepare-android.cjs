@@ -8,7 +8,13 @@ function cap(...args) {
 if (!fs.existsSync(path.join(root, 'android'))) cap('add', 'android');
 const java = path.join(root, 'android/app/src/main/java/org/francestudent/chat');
 fs.mkdirSync(java, {recursive:true});
-for (const name of ['MainActivity.java','IDELinkVaultPlugin.java','QRScannerPlugin.java','FileSaverPlugin.java','ChatStreamPlugin.java']) fs.copyFileSync(path.join(root,'android-native',name), path.join(java,name));
+for (const name of ['MainActivity.java','IDELinkVaultPlugin.java','QRScannerPlugin.java','FileSaverPlugin.java','ChatStreamPlugin.java','SecureValue.java','SessionVaultPlugin.java']) fs.copyFileSync(path.join(root,'android-native',name), path.join(java,name));
+const manifest = path.join(root, 'android/app/src/main/AndroidManifest.xml');
+let xml = fs.readFileSync(manifest, 'utf8').replace('android:allowBackup="true"', 'android:allowBackup="false"');
+if (!xml.includes('android:windowSoftInputMode=')) {
+  xml = xml.replace('<activity', '<activity\n            android:windowSoftInputMode="adjustResize"');
+}
+fs.writeFileSync(manifest, xml);
 const version = readAndroidVersion(root);
 const gradle = path.join(root, 'android/app/build.gradle');
 fs.writeFileSync(gradle, patchAppGradle(fs.readFileSync(gradle,'utf8'), version));

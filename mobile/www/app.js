@@ -17,7 +17,8 @@ function bindEvents() {
   renderLibrarySettings();
   setupSidebarGestures();
   $("login-form").addEventListener("submit", login);
-  $("cookie-form").addEventListener("submit", cookieLogin);
+  if (onAndroid()) document.querySelector(".cookie-login").remove();
+  else $("cookie-form").addEventListener("submit", cookieLogin);
   $("logout").addEventListener("click", logout);
   $("new-chat").addEventListener("click", newConversation);
   $("menu-toggle").addEventListener("click", () => {
@@ -234,11 +235,14 @@ function bindEvents() {
 }
 
 async function startApp() {
+  let sessionError = "";
+  try { await restoreAndroidSession(); }
+  catch { sessionError = "Session indisponible sur cet appareil. Reconnecte-toi."; }
   await initializeConversationStorage();
   saveStore();
   bindEvents();
   if (!store.session) {
-    showLogin("");
+    showLogin(sessionError);
     return;
   }
   try {
@@ -253,6 +257,8 @@ async function startApp() {
 async function init() {
   try {
     await startApp();
+  } catch {
+    showLogin("Démarrage interrompu. Relance l’application ou reconnecte-toi.");
   } finally {
     const screen = $("startup-screen");
     if (screen) screen.remove();
