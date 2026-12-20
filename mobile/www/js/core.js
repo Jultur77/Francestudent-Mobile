@@ -361,7 +361,7 @@ async function nativeUpload(path, { fileName, mime, dataBase64 }, retried = fals
   return { status: Number(result.status) || 0, body: String(result.body || "") };
 }
 
-async function apiFetch(path, { method = "GET", body, accept = "application/json", stream = false } = {}, retried = false) {
+async function apiFetch(path, { method = "GET", body, accept = "application/json", stream = false, signal } = {}, retried = false) {
   const session = store.session;
   const token = await getAccessToken(retried);
   if (session !== store.session) throw authError("Compte modifié.");
@@ -373,12 +373,12 @@ async function apiFetch(path, { method = "GET", body, accept = "application/json
     ...clientHeaders()
   };
   if (!(typeof FormData !== "undefined" && body instanceof FormData)) headers["Content-Type"] = "application/json";
-  const options = { method, body, headers };
+  const options = { method, body, headers, signal };
   const response = stream ? await streamingFetch(API_URL + path, options) : await fetch(API_URL + path, options);
   if (session !== store.session) throw authError("Compte modifié.");
   if (response.status === 401 && !retried) {
     if (stream && response.body?.getReader) await response.body.getReader().cancel().catch(()=>{});
-    return apiFetch(path, { method, body, accept, stream }, true);
+    return apiFetch(path, { method, body, accept, stream, signal }, true);
   }
   return response;
 }
