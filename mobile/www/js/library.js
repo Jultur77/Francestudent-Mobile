@@ -59,6 +59,7 @@ async function indexConversationFiles(conversation, latestImages = null) {
     const fences=[...String(message.content||'').matchAll(/```([\w#+.-]+)\s*\n([\s\S]*?)```/g)];
     for(const [i,match] of fences.entries()) {
       const lang=match[1],code=match[2];
+      if (lang.toLowerCase() === 'github-mcp') continue;
       const name=fileNameFromCode(code,lang)||guessFileName(code,lang);
       if(name) await libraryWrite({...common,id:owner+':generated:'+conversation.id+':'+index+':'+i,name,direction:'generated',kind:libraryKind(name),code,lang},true);
     }
@@ -87,8 +88,7 @@ async function resumeSavedResponse(conversation) {
   if(busy) return;
   const item=conversation || store.conversations.find(c=>c.pendingResponse && (c.chatId || c.pendingResponse.recentChatIds) && (!c.pendingResponse.owner || c.pendingResponse.owner===store.profile?.email));
   if(!item?.pendingResponse) return;
-  currentId=item.id;
-  renderModels(); renderMessages(); renderHistory();
+  await openConversation(item.id);
   await runAssistant(item,item.pendingResponse.text,[],true);
 }
 
@@ -118,7 +118,11 @@ async function openLibrary(initialKind = '*') {
     try {const response=await apiFetch('/projects');if(response.ok)projects=settingsItems(await response.json(),'projects');}catch{}
     const projectSelect=dialog.querySelector('[data-project]');
     for(const project of projects) {const option=document.createElement('option');option.value=project.id;option.textContent=project.name;projectSelect.append(option);}
-    for(const conversation of store.conversations)await indexConversationFiles(conversation);
+    const owner = libraryOwner();
+    for (const conversation of store.conversations) {
+      if (!dialog.open || owner !== libraryOwner()) return;
+      await indexConversationFiles(conversation);
+    }
     const records=await libraryRecords();
     const search=dialog.querySelector('input'),kind=dialog.querySelector('[data-kind]'),direction=dialog.querySelector('[data-direction]'),grid=dialog.querySelector('.library-grid');
     grid.style.setProperty("--library-columns",String(store.libraryColumns||3));
@@ -129,7 +133,8 @@ async function openLibrary(initialKind = '*') {
       observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);queue=queue.then(()=>entry.target.isConnected?libraryThumbnail(entry.target,entry.target.libraryRecord,resources):null).catch(console.warn);}},{root:dialog,rootMargin:'120px'});
       grid.replaceChildren();
       const list=records.filter(r=>libraryMatches(r,search.value,projectSelect.value,kind.value,direction.value)).sort((a,b)=>b.created-a.created);
-      dialog.querySelector('[data-status]').textContent=list.length+' fichier(s)';
+      dialog.querySelector('[data-status]').textContent=list.length ? list.length + (list.length === 1 ? " fichier" : " fichiers") :
+        records.length ? "Aucun fichier ne correspond aux filtres." : "Tes pièces jointes et les fichiers générés apparaîtront ici.";
       for(const record of list) {
         const card=document.createElement('article');card.className='library-card';
         const open=document.createElement('button');open.className='library-open';const thumb=document.createElement('span');thumb.className='library-thumbnail';thumb.textContent='Chargement de l’aperçu…';thumb.libraryRecord=record;open.append(thumb);
@@ -148,8 +153,28 @@ async function openLibrary(initialKind = '*') {
         const project=document.createElement('select');project.setAttribute('aria-label','Classer '+record.name+' dans un projet');
         const none=document.createElement('option');none.value='';none.textContent='Sans projet';project.append(none);
         for(const item of projects){const option=document.createElement('option');option.value=item.id;option.textContent=item.name;project.append(option);}project.value=record.projectId||'';
-        project.onchange=async()=>{record.projectId=project.value;try{await libraryWrite(record);render();}catch(e){showToast(e.message,true);}};
+        project.onchange=async()=>{
+          const previous=record.projectId;
+          record.projectId=project.value;
+          project.disabled=true;
+          try { await libraryWrite(record);render(); }
+          catch { project.value=record.projectId=previous;showToast("Classement impossible. Réessaie.",true); }
+          finally { project.disabled=false; }
+        };
         const save=document.createElement('button');save.textContent='Enregistrer';save.onclick=async()=>{save.disabled=true;try{const file=await libraryBlob(record);await saveFile(file.name,new Uint8Array(await file.blob.arrayBuffer()));showToast('Fichier enregistré.');}catch(e){showToast(e.message,true);}finally{save.disabled=false;}};
+        if (window.Capacitor?.getPlatform?.() === "android") {
+          const share=document.createElement("button");
+          share.type="button";share.textContent="Partager";
+          share.onclick=async()=>{
+            share.disabled=true;
+            try {
+              const file=await libraryBlob(record);
+              await shareBlob(file.name,file.blob);
+            } catch (error) { dialog.querySelector("[data-status]").textContent=error.message; }
+            finally { share.disabled=false; }
+          };
+          menu.insertBefore(share,dismiss);
+        }
         menu.insertBefore(project,dismiss);menu.insertBefore(save,dismiss);card.append(open,meta,actions);grid.append(card);observer.observe(thumb);
       }
     };
@@ -202,15 +227,45 @@ function renderLibrarySettings() {
     const selected=Number(choice.dataset.libraryColumns)===(store.libraryColumns||3);
     choice.setAttribute('aria-checked',String(selected));choice.tabIndex=selected?0:-1;
   }
-  if(button){button.textContent=store.completionNotifications?'Désactiver les notifications':'Activer les notifications';button.disabled=window.Capacitor?.getPlatform?.()!=='ios';}
+  if (button) {
+    button.textContent = store.completionNotifications ? "Désactiver les notifications" : "Activer les notifications";
+    button.disabled = !replyNotifications();
+  }
 }
+
+function replyNotifications() {
+  const cap = window.Capacitor;
+  if (cap?.getPlatform?.() === "android") return cap.Plugins?.ReplyNotifications;
+  if (cap?.getPlatform?.() === "ios") return cap.Plugins?.ChatStream;
+  return null;
+}
+
 async function toggleCompletionNotifications() {
-  const button=$('completion-notifications'),status=$('completion-notifications-status');button.disabled=true;
-  try{
-    const result=await window.Capacitor.Plugins.ChatStream.configureNotifications({enabled:!store.completionNotifications});
-    store.completionNotifications=result.enabled===true;saveStore();
-    status.textContent=result.enabled?'Notifications locales activées en arrière-plan.':'Notifications désactivées. Si nécessaire, autorise-les dans les réglages iOS.';
-  }catch(error){status.textContent=error.message;}finally{renderLibrarySettings();}
+  const button = $("completion-notifications"), status = $("completion-notifications-status");
+  button.disabled = true;
+  const enable = !store.completionNotifications;
+  try {
+    const result = await replyNotifications().configureNotifications({enabled:enable});
+    store.completionNotifications = result.enabled === true;
+    saveStore();
+    status.textContent = result.enabled ? "Notifications locales activées en arrière-plan." :
+      enable ? "Autorise les notifications dans les réglages de ton appareil." : "Notifications désactivées.";
+  } catch {
+    status.textContent = "Notifications indisponibles. Vérifie les autorisations de l’application.";
+  } finally { renderLibrarySettings(); }
+}
+
+async function openReplyNotification() {
+  if (!onAndroid() || busy || !store.session || !store.profile?.email) return;
+  const plugin = replyNotifications();
+  if (!plugin) return;
+  try {
+    const {id} = await plugin.consume();
+    if (id && store.conversations.some(item => item.id === id)) {
+      closeSettings();
+      await openConversation(id);
+    }
+  } catch { showToast("Impossible d’ouvrir la discussion. Consulte l’historique.", true); }
 }
 
 function setLibraryColumns(columns) {

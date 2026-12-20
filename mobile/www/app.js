@@ -24,6 +24,9 @@ function bindEvents() {
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
   if (onAndroid()) {
     document.documentElement.classList.add("native-android");
+    replyNotifications()?.addListener("openReply", openReplyNotification)?.catch(() => {
+      $("completion-notifications-status").textContent = "Ouverture depuis les notifications indisponible.";
+    });
     const viewport = window.visualViewport;
     const updateViewport = () => {
       const height = Math.min(innerHeight, viewport?.height || innerHeight);
@@ -274,6 +277,29 @@ function bindEvents() {
       if (!busy) sendMessage();
     }
   });
+}
+
+function handleAndroidBack() {
+  const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
+  if (dialog) {
+    if (dialog.id === "mcp-wizard") closeMcpWizard();
+    else if (dialog.dispatchEvent(new Event("cancel",{cancelable:true}))) dialog.close();
+    return true;
+  }
+  if (document.querySelector(".image-viewer:not(.hidden)")) { closeImageViewer(); return true; }
+  const preview = document.querySelector(".document-preview header button");
+  if (preview) { preview.click(); return true; }
+  if (document.querySelector(".popover:not(.hidden)")) { closeMenus(); closeImageModelMenu(); return true; }
+  if (settingsOpen()) { closeSettings(); return true; }
+  if ($("sidebar").classList.contains("open")) { closeSidebar(); return true; }
+  if (currentId && !busy) {
+    currentId = null;
+    renderMessages();
+    renderHistory();
+    return true;
+  }
+  if (currentProject && !busy) { leaveProject(); return true; }
+  return false;
 }
 
 async function startApp() {

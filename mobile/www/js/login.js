@@ -28,7 +28,10 @@ async function showApp() {
   if (!restoring) { renderHistory(); renderMessages(); }
   updateSendButton();
   renderProfile();
-  if (profileReady && onAndroid()) githubAction("refresh");
+  if (profileReady && onAndroid()) {
+    githubAction("refresh");
+    await openReplyNotification();
+  }
   syncConversationsFromServer();
   await loadAgents();
   if (profileReady && typeof resumeSavedResponse === 'function') resumeSavedResponse();
@@ -382,13 +385,19 @@ async function logout() {
   try {
     if (onAndroid()) {
       resetGithub();
+      if (store.completionNotifications) await replyNotifications()?.configureNotifications({enabled:false});
+      store.completionNotifications = false;
       await window.Capacitor.Plugins.GitHubMcp?.disconnect();
       await window.Capacitor.Plugins.SessionVault.remove();
     }
     if (typeof forgetRememberedLink === "function") await forgetRememberedLink(); }
   catch (error) { if (typeof showToast === "function") showToast(error.message); return; }
   document.getElementById("france-ide")?.close();
-  if (typeof franceIDESession !== "undefined") franceIDESession = null;
+  if (typeof franceIDESession !== "undefined") {
+    franceIDESession = null;
+    franceIDEDraft = "";
+    franceIDESelectedGroups = null;
+  }
   await conversationWrite;
   historyKey = "signed-out";
   store.conversations = [];

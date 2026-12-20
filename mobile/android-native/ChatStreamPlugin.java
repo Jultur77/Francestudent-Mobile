@@ -45,15 +45,6 @@ public class ChatStreamPlugin extends Plugin {
     private PluginCall pendingStart;
 
     @PluginMethod
-    public void configureNotifications(PluginCall call) {
-        // Les notifications de fin de réponse sont propres à l'iPhone pour
-        // l'instant ; répondre proprement plutôt que « non implémenté ».
-        JSObject result = new JSObject();
-        result.put("enabled", false);
-        call.resolve(result);
-    }
-
-    @PluginMethod
     public void start(PluginCall call) {
         String method = call.getString("method", "POST");
         String value = call.getString("url");

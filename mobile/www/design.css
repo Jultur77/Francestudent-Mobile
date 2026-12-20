@@ -243,3 +243,6 @@ button:disabled { cursor: default; }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
 }
+.pdf-page { overflow:auto; padding:12px; }
+.pdf-page > div { position:sticky; top:0; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px; background:var(--surface); }
+.pdf-page canvas { display:block; width:min(100%,840px); height:auto; margin:10px auto; }

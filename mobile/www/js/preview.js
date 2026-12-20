@@ -75,6 +75,52 @@ async function previewGeneratedFile(code, lang, name) {
   } catch (error) { showToast('Aperçu impossible : ' + error.message, true); }
 }
 
+async function shareBlob(name, blob) {
+  if (window.Capacitor?.getPlatform?.() === "android") {
+    if (blob.size > 50 * 1024 * 1024) throw new Error("Fichier trop volumineux pour le partage. Utilise Enregistrer.");
+    const data = await blobDataUrl(blob);
+    return fileSaverPlugin().share({name, mime:blob.type || "application/octet-stream", data:data.slice(data.indexOf(",")+1)});
+  }
+  const file = new File([blob],name,{type:blob.type});
+  if (navigator.canShare?.({files:[file]})) return navigator.share({files:[file]});
+  throw new Error("Partage indisponible. Utilise Enregistrer.");
+}
+
+async function previewPdfPage(blob, container) {
+  const pdf = pdfLib();
+  if (!pdf || blob.size > 50 * 1024 * 1024) throw new Error();
+  const task = pdf.getDocument({data:await blob.arrayBuffer(),isEvalSupported:false});
+  const doc = await task.promise;
+  if (!container.isConnected) { await doc.destroy(); return; }
+  let current = 1;
+  const controls = document.createElement("div");
+  const prev = settingsButton("Précédente","",()=>draw(-1));
+  const next = settingsButton("Suivante","",()=>draw(1));
+  const status = settingsEl("span");
+  status.setAttribute("role","status");
+  const canvas = document.createElement("canvas");
+  controls.append(prev,status,next);
+  container.replaceChildren(controls,canvas);
+  async function draw(delta) {
+    prev.disabled = next.disabled = true;
+    current += delta;
+    try {
+      const page = await doc.getPage(current);
+      const size = page.getViewport({scale:1});
+      const scale = Math.min(1600 / size.width, 2200 / size.height);
+      const viewport = page.getViewport({scale});
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
+      page.cleanup();
+      status.textContent = current + " / " + doc.numPages;
+    } catch { status.textContent = "Page illisible"; }
+    finally { prev.disabled = current <= 1; next.disabled = current >= doc.numPages; }
+  }
+  container.dispose = () => doc.destroy().catch(()=>{});
+  await draw(0);
+}
+
 async function previewBlob(name, blob) {
   if (window.Capacitor?.getPlatform?.() === 'ios') {
     try {
@@ -91,23 +137,29 @@ async function previewBlob(name, blob) {
   const title = document.createElement('strong'); title.textContent = name;
   const close = document.createElement('button'); close.textContent = 'Fermer'; close.type='button';
   header.append(close, title); overlay.append(header);
-  let url;
-  if (blob.type === 'application/pdf') {
-    url = URL.createObjectURL(blob);
-    const frame = document.createElement('iframe'); frame.src=url; frame.title=name; overlay.append(frame);
+  let pdf;
+  if (blob.type === "application/pdf" || /\.pdf$/i.test(name)) {
+    pdf = settingsEl("div","pdf-page","Ouverture du PDF…");
+    overlay.append(pdf);
+    previewPdfPage(blob, pdf).catch(()=>{pdf.textContent = "Aperçu PDF indisponible. Enregistre le document pour l’ouvrir dans un lecteur.";});
   } else {
     const content = document.createElement('pre');
-    content.textContent = blob.type.startsWith('text/') || /\.(txt|md|json|csv|js|py|html|css)$/i.test(name) ? await blob.text() : 'L’aperçu de ce format nécessite la version iPhone. Tu peux télécharger le document pour l’ouvrir dans une application compatible.';
+    content.textContent = blob.type.startsWith('text/') || /\.(txt|md|json|csv|js|py|html|css)$/i.test(name) ? await blob.slice(0,512000).text() + (blob.size > 512000 ? "\n[… aperçu limité à 500 Ko]" : "") : "Enregistre ou partage le document pour l’ouvrir dans une application compatible.";
     overlay.append(content);
   }
   const footer = document.createElement('footer');
   const save = document.createElement('button'); save.type='button'; save.textContent='Enregistrer';
   save.onclick = async () => { try { await saveFile(name, new Uint8Array(await blob.arrayBuffer())); showToast('Fichier enregistré.'); } catch(e) { showToast(e.message,true); } };
   const share = document.createElement('button'); share.type='button'; share.textContent='Partager';
-  share.onclick = async () => { try { const file = new File([blob],name,{type:blob.type}); if (navigator.canShare?.({files:[file]})) await navigator.share({files:[file]}); else showToast('Partage indisponible : utilise Enregistrer.'); } catch(e) { if(e.name!=='AbortError') showToast(e.message,true); } };
+  share.onclick = async () => {
+    share.disabled = true;
+    try { await shareBlob(name,blob); }
+    catch (error) { if (error.name !== "AbortError") showToast(error.message,true); }
+    finally { share.disabled = false; }
+  };
   footer.append(share,save); overlay.append(footer);
   const previous = document.activeElement;
-  const dismiss = () => { overlay.remove(); if(url) URL.revokeObjectURL(url); document.removeEventListener('keydown',keys); previous?.focus(); };
+  const dismiss = () => { overlay.remove(); pdf?.dispose?.(); document.removeEventListener('keydown',keys); previous?.focus(); };
   const keys = event => {
     if(event.key==='Escape') dismiss();
     if(event.key==='Tab') { const buttons=[close,share,save]; const i=buttons.indexOf(document.activeElement); event.preventDefault(); buttons[(i+(event.shiftKey?2:1))%3].focus(); }

@@ -8,7 +8,7 @@ function cap(...args) {
 if (!fs.existsSync(path.join(root, 'android'))) cap('add', 'android');
 const java = path.join(root, 'android/app/src/main/java/org/francestudent/chat');
 fs.mkdirSync(java, {recursive:true});
-for (const name of ['MainActivity.java','IDELinkVaultPlugin.java','QRScannerPlugin.java','FileSaverPlugin.java','ChatStreamPlugin.java','SecureValue.java','SessionVaultPlugin.java','GitHubMcpPlugin.java','GitHubMcpClient.java']) fs.copyFileSync(path.join(root,'android-native',name), path.join(java,name));
+for (const name of ['MainActivity.java','IDELinkVaultPlugin.java','QRScannerPlugin.java','FileSaverPlugin.java','ChatStreamPlugin.java','SecureValue.java','SessionVaultPlugin.java','GitHubMcpPlugin.java','GitHubMcpClient.java','ReplyNotificationsPlugin.java']) fs.copyFileSync(path.join(root,'android-native',name), path.join(java,name));
 const tests = path.join(root, 'android/app/src/test/java/org/francestudent/chat');
 fs.mkdirSync(tests, {recursive:true});
 for (const name of fs.readdirSync(path.join(root, 'android-native/test')).filter(name => name.endsWith('Test.java'))) {
@@ -19,7 +19,27 @@ let xml = fs.readFileSync(manifest, 'utf8').replace('android:allowBackup="true"'
 if (!xml.includes('android:windowSoftInputMode=')) {
   xml = xml.replace('<activity', '<activity\n            android:windowSoftInputMode="adjustResize"');
 }
+if (!xml.includes('android.permission.POST_NOTIFICATIONS')) {
+  xml = xml.replace('</manifest>', '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n</manifest>');
+}
 fs.writeFileSync(manifest, xml);
+
+// Use the existing FranceStudent mark for launcher, adaptive icon and cold start.
+const res = path.join(root, 'android/app/src/main/res');
+const logo = path.join(root, 'www/image.png');
+for (const dir of fs.readdirSync(res)) {
+  if (!/^mipmap-(m|h|x+h)dpi$/.test(dir)) continue;
+  for (const name of ['ic_launcher', 'ic_launcher_round', 'ic_launcher_foreground']) {
+    fs.copyFileSync(logo, path.join(res, dir, name + '.png'));
+  }
+}
+const styles = path.join(res, 'values/styles.xml');
+let theme = fs.readFileSync(styles, 'utf8');
+if (!theme.includes('windowSplashScreenAnimatedIcon')) {
+  theme = theme.replace('<item name="android:background">@drawable/splash</item>',
+    '<item name="windowSplashScreenBackground">#F6F8FC</item>\n        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>\n        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>');
+}
+fs.writeFileSync(styles, theme);
 const version = readAndroidVersion(root);
 const gradle = path.join(root, 'android/app/build.gradle');
 fs.writeFileSync(gradle, patchAppGradle(fs.readFileSync(gradle,'utf8'), version));
