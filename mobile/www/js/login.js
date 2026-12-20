@@ -28,6 +28,7 @@ async function showApp() {
   if (!restoring) { renderHistory(); renderMessages(); }
   updateSendButton();
   renderProfile();
+  if (profileReady && onAndroid()) githubAction("refresh");
   syncConversationsFromServer();
   await loadAgents();
   if (profileReady && typeof resumeSavedResponse === 'function') resumeSavedResponse();
@@ -380,6 +381,7 @@ async function logout() {
   }
   try {
     if (onAndroid()) {
+      resetGithub();
       await window.Capacitor.Plugins.GitHubMcp?.disconnect();
       await window.Capacitor.Plugins.SessionVault.remove();
     }

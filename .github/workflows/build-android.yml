@@ -61,7 +61,7 @@ jobs:
         run: npm test
       - run: npm run sync
       - name: Compiler APK de vérification
-        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        run: cd android && chmod +x gradlew && ./gradlew :app:testDebugUnitTest assembleDebug --no-daemon
       - name: Vérifier l’APK debug
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk

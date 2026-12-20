@@ -159,7 +159,7 @@ function looksLikeImageRequest(text) {
   return verb.test(t) && noun.test(t);
 }
 
-async function runAssistant(conversation, text, images = [], resume = false) {
+async function runAssistant(conversation, text, images = [], resume = false, githubProfile = null) {
   if (resume && conversation.pendingResponse) {
     const index = conversation.pendingResponse.userIndex;
     if (Number.isInteger(index)) conversation.messages = conversation.messages.slice(0,index+1);
@@ -278,6 +278,7 @@ async function runAssistant(conversation, text, images = [], resume = false) {
     }
     const content = answer || (generatedImages.length ? "" : stopRequested ? "*Génération arrêtée.*" : emptyText);
     bubble.innerHTML = renderMarkdown(content);
+    if (githubProfile && !stopRequested) offerGithubAction(bubble, conversation, content, githubProfile);
     bubble.classList.toggle("image-only", !content && generatedImages.length > 0);
     const message = { role: "assistant", content };
     if (sources.length) message.sources = sources;

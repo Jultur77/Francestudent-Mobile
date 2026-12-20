@@ -887,6 +887,8 @@ async function sendMessage() {
     sentText = conversation.contextRecap + sentText;
     delete conversation.contextRecap;
   }
+  const githubProfile = typeof githubState !== "undefined" && githubState.draft ? githubState.profile : null;
+  if (githubProfile) sentText = githubPrompt(sentText);
   const userMessage = { role: "user", content: display };
   if (sentText !== display) userMessage.prompt = sentText;
   if (files.length) userMessage.attachments = files.map(file => ({ id: file.id, name: file.name, kind: file.kind, mime: file.mime, size: file.size, data: file.data, previewId: file.previewId || null }));
@@ -904,7 +906,7 @@ async function sendMessage() {
   renderMessageAttachments(userBubble, userMessage.attachments);
   addUserActions(userBubble.parentElement, conversation.messages.length - 1);
 
-  await runAssistant(conversation, sentText, (userMessage.attachments || []).filter(file => file.kind !== "text"));
+  await runAssistant(conversation, sentText, (userMessage.attachments || []).filter(file => file.kind !== "text"), false, githubProfile);
 }
 
 async function regenerate(index) {

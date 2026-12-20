@@ -282,7 +282,7 @@ const GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/";
 let githubMcpServer = null;
 
 function isGithubMcp(server) {
-  return /github/i.test(String(server.server_label || "")) || /githubcopilot\.com/i.test(String(server.server_url || ""));
+  return [GITHUB_MCP_URL, GITHUB_MCP_URL.slice(0,-1)].includes(server.server_url);
 }
 
 function renderGithubConnect(items) {
@@ -319,8 +319,8 @@ async function connectGithubMcp() {
       // les variantes, de la plus complète à la plus simple, exactement
       // comme le formulaire manuel.
       const variants = [
-        { server_label: "github", server_url: GITHUB_MCP_URL, require_approval: "never", enabled: true, auth_type: "oauth" },
-        { server_label: "github", server_url: "https://api.githubcopilot.com/mcp", require_approval: "never", enabled: true, auth_type: "oauth" },
+        { server_label: "github", server_url: GITHUB_MCP_URL, require_approval: "always", enabled: true, auth_type: "oauth" },
+        { server_label: "github", server_url: "https://api.githubcopilot.com/mcp", require_approval: "always", enabled: true, auth_type: "oauth" },
         { server_label: "github", server_url: GITHUB_MCP_URL, auth_type: "oauth" },
         { server_label: "github", server_url: GITHUB_MCP_URL }
       ];
@@ -351,7 +351,7 @@ async function connectGithubMcp() {
 }
 
 function renderMcpServers(items) {
-  renderGithubConnect(items);
+  if (!onAndroid()) renderGithubConnect(items);
   const list = $("mcp-list");
   list.replaceChildren();
   if (!items.length) {
@@ -741,7 +741,7 @@ function setupSettings() {
   setupProjects();
   document.body.appendChild($("mcp-wizard"));
   $("mcp-refresh").addEventListener("click", loadMcpServers);
-  $("github-connect").addEventListener("click", connectGithubMcp);
+  setupGithub();
   $("account-skills-refresh").addEventListener("click", loadAccountSkills);
   $("account-skills-search").addEventListener("input", renderAccountSkills);
   $("account-skills-import").addEventListener("change", async event => {

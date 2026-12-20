@@ -41,6 +41,7 @@ function patchAppGradle(text, version) {
     .replace(/versionCode\s+\d+/, "versionCode " + version.versionCode)
     .replace(/versionName\s+"[^"]*"/, 'versionName "' + version.versionName + '"');
   if (!text.includes("play-services-code-scanner")) text += "\ndependencies { implementation 'com.google.android.gms:play-services-code-scanner:16.1.0' }\n";
+  if (!text.includes("org.json:json:")) text += "\ndependencies { testImplementation 'org.json:json:20250517' }\n";
   if (!text.includes(SIGNING_MARKER)) text += SIGNING_BLOCK;
   return text;
 }
