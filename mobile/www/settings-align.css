@@ -53,6 +53,6 @@
 #panel-mcp .settings-item-info { display: contents; }
 #panel-mcp .settings-item-title { grid-column: 1; grid-row: 1; margin: 0; }
 #panel-mcp .settings-item-head > .settings-switch { grid-column: 2; grid-row: 1; }
-#panel-mcp .settings-item-sub { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+#panel-mcp .settings-item-sub { grid-column: 1 / -1; grid-row: auto; margin: 0; }
 #panel-mcp .settings-item-actions { align-items: center; }
-#panel-mcp .settings-item-actions .settings-btn { min-height: 40px; }
+#panel-mcp .settings-item-actions .settings-btn { min-height: 44px; }

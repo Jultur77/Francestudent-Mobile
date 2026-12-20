@@ -297,6 +297,7 @@ function renderMessageAttachments(bubble, attachments) {
 function renderMessages() {
   if (typeof renderProjectContext === "function") renderProjectContext();
   const box = $("messages");
+  $("scroll-bottom")?.classList.add("hidden");
   for (const node of [...box.querySelectorAll(".message")]) node.remove();
   const conversation = currentConversation();
   const messages = conversation ? conversation.messages : [];
@@ -734,8 +735,9 @@ async function loadProfile() {
 
 function applyTheme() {
   const choice = ["light", "dark"].includes(store.theme) ? store.theme : "system";
-  if (choice === "system") document.documentElement.removeAttribute("data-theme");
-  else document.documentElement.setAttribute("data-theme", choice);
+  const dark = choice === "dark" || (choice === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#101723" : "#f6f8fc");
   for (const button of document.querySelectorAll("[data-theme-choice]")) {
     button.setAttribute("aria-checked", button.dataset.themeChoice === choice ? "true" : "false");
   }

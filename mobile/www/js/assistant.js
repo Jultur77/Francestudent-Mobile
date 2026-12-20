@@ -183,6 +183,7 @@ async function runAssistant(conversation, text, images = [], resume = false, git
   busy = true;
   stopRequested = false;
   activeConversation = conversation;
+  $("thread").textContent = "Génération en cours.";
   updateSendButton();
 
   let imageStartSeen = false;
@@ -221,6 +222,7 @@ async function runAssistant(conversation, text, images = [], resume = false, git
     bubble.classList.add("streaming");
     const box = $("messages");
     const following = box.scrollHeight - box.clientHeight - box.scrollTop < 96;
+    bubble.classList.toggle("stream-text", partial.length > 8000);
     if (partial.length > 8000) {
       // Avoid reparsing the entire long document on every token.
       if (!bubble.firstChild || bubble.firstChild.nodeType !== Node.TEXT_NODE) bubble.textContent = partial;
@@ -265,7 +267,7 @@ async function runAssistant(conversation, text, images = [], resume = false, git
     }, resume);
     if (stopRequested) typer.stop();
     else await typer.finish();
-    bubble.classList.remove("pending", "streaming", "searching", "image-generating");
+    bubble.classList.remove("pending", "streaming", "stream-text", "searching", "image-generating");
     hideImageGenPlaceholder(bubble);
     if (!sources.length && searching && !stopRequested) {
       const found = await fetchMessageSources(conversation.chatId);
@@ -277,6 +279,8 @@ async function runAssistant(conversation, text, images = [], resume = false, git
       emptyText = store.imageMode === true ? "*Aucune image reçue. Réessaie avec un autre modèle.*" : "*Aucune réponse reçue. Réessaie dans un instant.*";
     }
     const content = answer || (generatedImages.length ? "" : stopRequested ? "*Génération arrêtée.*" : emptyText);
+    const box = $("messages");
+    const following = box.scrollHeight - box.clientHeight - box.scrollTop < 96;
     bubble.innerHTML = renderMarkdown(content);
     if (githubProfile && !stopRequested) offerGithubAction(bubble, conversation, content, githubProfile);
     bubble.classList.toggle("image-only", !content && generatedImages.length > 0);
@@ -292,12 +296,13 @@ async function runAssistant(conversation, text, images = [], resume = false, git
     delete conversation.pendingResponse;
     if (typeof indexConversationFiles === 'function') indexConversationFiles(conversation,generatedImages).catch(console.warn);
     if (currentId === conversation.id) addMessageActions(bubble.parentElement, message, conversation.messages.length - 1);
+    if (following) scrollToBottom();
   } catch (error) {
     if (stopRequested || error.auth || error.localPlugin || error.fromStream || (error.status && ![404,409,410].includes(error.status))) delete conversation.pendingResponse;
     else if (conversation.pendingResponse) conversation.pendingResponse.state = 'interrupted';
     typer.stop();
     if (error.partialOutput) {
-      bubble.classList.remove('pending','streaming','searching','image-generating');
+      bubble.classList.remove('pending','streaming','stream-text','searching','image-generating');
       hideImageGenPlaceholder(bubble);
       bubble.innerHTML = renderMarkdown(error.partialOutput);
       conversation.messages.push({role:'assistant',content:error.partialOutput});
@@ -313,6 +318,7 @@ async function runAssistant(conversation, text, images = [], resume = false, git
       showLogin(error.message);
     }
   } finally {
+    $("thread").textContent = stopRequested ? "Génération arrêtée." : "Réponse terminée.";
     busy = false;
     stopRequested = false;
     activeConversation = null;
@@ -320,7 +326,6 @@ async function runAssistant(conversation, text, images = [], resume = false, git
     saveStore();
     renderHistory();
     updateSendButton();
-    scrollToBottom();
   }
 }
 

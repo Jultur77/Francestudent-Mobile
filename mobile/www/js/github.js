@@ -57,7 +57,7 @@ function renderGithubCard() {
     : "Utilise un jeton personnel à droits limités. Chaque appel nécessite ton accord.";
   connect.disabled = loading || !githubPlugin();
   connect.textContent = ready ? "Remplacer le jeton" : "Connecter GitHub";
-  $("github-refresh").disabled = loading;
+  $("github-refresh").disabled = loading || !githubPlugin();
   $("github-disconnect").disabled = loading;
   $("github-disconnect").hidden = !ready && !$("github-connect-error").textContent;
   $("github-test").hidden = !ready || !profile.tools.some(tool => tool.name === "get_me");

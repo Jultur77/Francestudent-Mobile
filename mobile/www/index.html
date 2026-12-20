@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#212121">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f6f8fc">
   <title>FranceStudent Chat</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="modern.css">
@@ -11,37 +11,40 @@
 <link rel="stylesheet" href="quiz.css">
   <link rel="stylesheet" href="media.css">
   <link rel="stylesheet" href="settings.css">
-  <link rel="stylesheet" href="design.css">
-  <link rel="stylesheet" href="design-layout.css">
-  <link rel="stylesheet" href="design-components.css">
-  <link rel="stylesheet" href="design-clean.css">
-  <link rel="stylesheet" href="design-align.css">
   <link rel="stylesheet" href="motion.css">
   <link rel="stylesheet" href="projects-activity.css">
   <link rel="stylesheet" href="settings-align.css">
   <link rel="stylesheet" href="composer-layout.css">
   <link rel="stylesheet" href="ios-compat.css">
   <link rel="stylesheet" href="ide-link.css">
-  <link rel="stylesheet" href="redesign.css">
+  <link rel="stylesheet" href="design.css">
   <link rel="stylesheet" href="katex/katex.min.css">
 </head>
 <body>
   <div id="startup-screen" class="startup-screen" role="status" aria-live="polite" aria-label="Chargement du chat">
     <img src="image.png" alt="FranceStudent" class="startup-logo">
     <span class="startup-spinner" aria-hidden="true"></span>
-    <p>Ouverture du chat…</p>
+    <p>Ouverture de FranceStudent…</p>
   </div>
   <section id="login-screen" class="login-screen hidden">
     <div class="login-card">
-      <img class="logo logo-img" src="image.png" alt="FranceStudent">
-      <h1>FranceStudent Chat</h1>
-      <p class="login-help">Connecte-toi avec l'e-mail et le mot de passe de ton compte FranceStudent.</p>
+      <div class="wordmark"><img src="image.png" alt="">FranceStudent</div>
+      <img class="campus-art" src="campus.svg" alt="">
+      <h1>Bon retour !</h1>
+      <p class="login-help">Connecte-toi pour retrouver tes cours et tes discussions.</p>
       <form id="login-form">
-        <input type="email" id="email-input" class="login-input" placeholder="Adresse e-mail" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" required>
+        <label for="email-input">Adresse e-mail</label>
+        <input type="email" id="email-input" class="login-input" placeholder="nom@exemple.fr" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" required>
+        <label for="password-input">Mot de passe</label>
+        <div class="password-field">
         <input type="password" id="password-input" class="login-input" placeholder="Mot de passe" autocomplete="current-password" required>
+        <button type="button" id="password-reveal" aria-label="Afficher le mot de passe" aria-controls="password-input" aria-pressed="false">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="strike" d="M3 3l18 18"/></svg>
+        </button>
+        </div>
         <button type="submit" id="login-button" class="primary">Se connecter</button>
       </form>
-      <p id="login-error" class="error hidden"></p>
+      <p role="alert" id="login-error" class="error hidden"></p>
       <details class="cookie-login">
         <summary>Se connecter avec un cookie de session</summary>
         <p class="login-help">Colle la valeur du cookie <code>next-auth.session-token</code> de ton navigateur (F12 &gt; Stockage &gt; Cookies sur ia.francestudent.org).</p>
@@ -57,8 +60,7 @@
     <aside id="sidebar" class="sidebar" aria-label="Conversations">
       <div class="sidebar-brand">
         <img src="image.png" class="brand-logo" alt="">
-        <span class="brand-name">FRANCE STUDENT</span>
- <span class="brand-badge">BETA</span>
+        <span class="brand-name">FranceStudent</span>
  <button id="sidebar-collapse" class="icon-button brand-collapse" type="button" aria-label="Masquer la barre latérale" title="Masquer la barre latérale"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
       </div>
       <div class="sidebar-top side-nav">
@@ -67,7 +69,7 @@
       </div>
       <button id="projects-open" class="side-nav-item" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M7 10h10v7H7z"/></svg><span>Projets</span></button>
       <button id="library-open" class="side-nav-item" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h6v16H4zM10 4h5v16h-5zM16 5l4-1 3 15-4 1z"/></svg><span>Bibliothèque</span></button>
-      <button id="france-ide-open" class="side-nav-item" type="button"><span aria-hidden="true">&lt;/&gt;</span><span>France IDE</span></button>
+      <button id="france-ide-open" class="side-nav-item" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><span>France IDE</span></button>
       <div id="project-context" hidden><strong id="project-context-name"></strong><button id="project-settings-open" class="side-nav-item" type="button">⚙ Paramètres du projet</button><button id="project-leave" class="side-nav-item" type="button">‹ Retour à la page principale</button><p id="project-status" class="settings-hint" role="status"></p></div>
       <nav id="history" class="history" aria-label="Historique"></nav>
       <div class="sidebar-bottom">
@@ -82,13 +84,13 @@
               <nav id="settings-tablist" class="settings-tabs" role="tablist" aria-label="Sections des paramètres">
                 <button type="button" class="settings-tab" role="tab" id="tab-account" data-tab="account" aria-controls="panel-account" aria-selected="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Compte</span></button>
                 <button type="button" class="settings-tab" role="tab" id="tab-general" data-tab="general" aria-controls="panel-general" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Général</span></button>
-                <button type="button" class="settings-tab" role="tab" id="tab-skills" data-tab="skills" aria-controls="panel-skills" aria-selected="false" tabindex="-1"><span>Skills</span></button>
+                <button type="button" class="settings-tab" role="tab" id="tab-skills" data-tab="skills" aria-controls="panel-skills" aria-selected="false" tabindex="-1"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span>Skills</span></button>
                 <button type="button" class="settings-tab" role="tab" id="tab-mcp" data-tab="mcp" aria-controls="panel-mcp" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v4"/></svg><span>MCP</span></button>
               </nav>
               <div class="settings-panels">
                 <section id="panel-skills" class="settings-panel" data-panel="skills" role="tabpanel" aria-labelledby="tab-skills" hidden>
-                  <h3 class="settings-section-title">Skills France Student</h3>
-                  <p class="settings-hint">Les changements sont synchronisés avec ton compte France Student.</p>
+                  <h3 class="settings-section-title">Mes skills</h3>
+                  <p class="settings-hint">Importe un fichier Markdown ou ZIP de 10 Mo maximum. Les changements sont synchronisés avec ton compte.</p>
                   <label class="settings-btn" for="account-skills-import">Importer un skill</label><input id="account-skills-import" type="file" accept=".zip,.md" hidden>
                   <button id="account-skills-refresh" type="button" class="settings-btn">Actualiser</button>
                   <a href="https://ia.francestudent.org/skills" id="account-skills-manage" class="settings-btn" target="_blank" rel="noopener noreferrer">Gérer mes skills</a>
@@ -201,7 +203,7 @@
                   <div class="settings-panel-head">
                     <div>
                       <h3 class="settings-section-title">Serveurs MCP</h3>
-                      <p class="settings-hint">Connecte des serveurs Model Context Protocol pour donner des outils à l'assistant.</p>
+                      <p class="settings-hint">Gère les outils que ton assistant peut utiliser.</p>
                     </div>
                     <div class="settings-head-actions"><button id="mcp-add" type="button" class="settings-icon-btn" aria-label="Ajouter MCP" title="Ajouter MCP">+</button><button type="button" id="mcp-refresh" class="settings-icon-btn" aria-label="Actualiser les serveurs MCP" title="Actualiser"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
                   </div>
@@ -228,7 +230,7 @@
                     </div>
                   </div>
                   <p role="alert" id="github-connect-error" class="settings-error" hidden></p>
-                  <h4 class="settings-subtitle">Mes serveurs MCP</h4>
+                  <h4 class="settings-subtitle">Serveurs du compte FranceStudent</h4>
                   <div id="mcp-list" class="settings-list" aria-live="polite"></div>
                   <dialog id="mcp-wizard" class="mcp-wizard" aria-labelledby="mcp-wizard-title">
                     <header class="mcp-wizard-head"><h3 id="mcp-wizard-title">MCP</h3><button id="mcp-close" type="button" class="settings-icon-btn" aria-label="Fermer">×</button></header>
@@ -291,7 +293,7 @@
           <div id="model-menu" class="popover model-menu hidden" role="listbox" aria-label="Modèles"></div>
         </div>
         <select id="model-select" class="hidden" aria-hidden="true" tabindex="-1"></select>
-        <span class="topbar-spacer"></span>
+        <button type="button" class="icon-button" id="quick-new" aria-label="Nouvelle discussion"><svg viewBox="0 0 24 24" height="22" width="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6"/><path d="M16 5l3 3m-10 7 1-4L18 3a2.1 2.1 0 1 1 3 3l-8 8-4 1Z"/></svg></button>
         
       </header>
 
@@ -299,11 +301,17 @@
         <section id="messages" class="messages">
           <div id="conversation-model" class="conversation-model hidden"></div>
           <div id="empty-state" class="empty-state">
-            <img class="logo logo-img" src="image.png" alt="FranceStudent">
-            <h2>Comment puis-je t'aider ?</h2>
-            <p class="empty-help">Pose une question, demande une explication ou fais relire un texte.</p>
+            <div class="wordmark"><img src="image.png" alt="">FranceStudent</div>
+            <img class="campus-art" src="campus.svg" alt="">
+            <h2>Sur quoi veux-tu avancer ?</h2>
+            <p class="empty-help">Écris ta question ou choisis un point de départ.</p>
+            <div class="study-starts" aria-label="Suggestions">
+              <button type="button" data-starter="Explique-moi pas à pas, avec un exemple concret, "><svg viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M8 15c0-2-3-3-3-7a7 7 0 1 1 14 0c0 4-3 5-3 7Z"/></svg><span>Comprendre une notion</span></button>
+              <button type="button" data-starter="Crée une fiche de révision claire et concise sur "><svg viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="3"/><path d="M3 8h4m-4 5h4m-4 4h4m4-9h5m-5 4h4"/></svg><span>Préparer une fiche</span></button>
+              <button type="button" data-starter="Prépare un quiz de 5 questions pour me faire réviser "><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>M’entraîner avec un quiz</span></button>
+            </div>
           </div>
-          <div id="thread" class="thread" aria-live="polite"></div>
+          <div id="thread" class="sr-only" role="status" aria-live="polite"></div>
         </section>
         <button id="scroll-bottom" class="scroll-bottom hidden" type="button" aria-label="Aller en bas" title="Aller en bas"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M6 13l6 6 6-6"/></svg></button>
       </div>
@@ -314,7 +322,7 @@
           <div id="attachments" class="attachments hidden" aria-label="Fichiers joints"></div>
           <div class="composer-actions">
             <button type="button" id="attach" class="tool-button icon-button" aria-label="Outils et pièces jointes" title="Outils et pièces jointes" aria-controls="attach-menu" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-            <textarea id="prompt" rows="1" placeholder="Envoie un message" aria-label="Message"></textarea>
+            <textarea id="prompt" rows="1" placeholder="Ton message…" aria-label="Message"></textarea>
             <div id="attach-menu" class="popover attach-menu hidden" role="menu" aria-label="Outils et pièces jointes">
               <button type="button" class="attach-option" role="menuitem" data-target="camera-input"><span class="attach-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span>Caméra</span></button>
               <button type="button" class="attach-option" role="menuitem" data-target="photo-input"><span class="attach-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></span><span>Photos</span></button>

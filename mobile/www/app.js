@@ -1,6 +1,41 @@
 "use strict";
 
 function bindEvents() {
+  const password = $("password-input"), reveal = $("password-reveal");
+  const revealPassword = visible => {
+    password.type = visible ? "text" : "password";
+    reveal.setAttribute("aria-label",visible ? "Masquer le mot de passe" : "Afficher le mot de passe");
+    reveal.setAttribute("aria-pressed",String(visible));
+  };
+  reveal.onclick = () => revealPassword(password.type === "password");
+  document.addEventListener("visibilitychange", () => { if (document.hidden) revealPassword(false); });
+  $("login-form").addEventListener("submit", () => revealPassword(false));
+  $("quick-new").onclick = () => busy ? showToast("Arrête la réponse en cours avant de changer de discussion.") : newConversation();
+  for (const button of document.querySelectorAll("[data-starter]")) {
+    button.onclick = () => {
+      const field = $("prompt");
+      field.value = button.dataset.starter + field.value;
+      field.focus();
+      field.setSelectionRange(field.value.length,field.value.length);
+      resizePrompt();
+      updateSendButton();
+    };
+  }
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
+  if (onAndroid()) {
+    document.documentElement.classList.add("native-android");
+    const viewport = window.visualViewport;
+    const updateViewport = () => {
+      const height = Math.min(innerHeight, viewport?.height || innerHeight);
+      document.documentElement.style.setProperty("--app-height", Math.round(height) + "px");
+      document.documentElement.style.setProperty("--app-top", Math.round(viewport?.offsetTop || 0) + "px");
+      resizePrompt();
+    };
+    viewport?.addEventListener("resize", updateViewport);
+    viewport?.addEventListener("scroll", updateViewport);
+    window.addEventListener("resize", updateViewport);
+    updateViewport();
+  }
   $("library-open").addEventListener("click", openLibrary);
   $("france-ide-open").addEventListener("click", openFranceIDE);
   const layouts=Array.from(document.querySelectorAll('[data-library-columns]'));
@@ -120,7 +155,14 @@ function bindEvents() {
   window.addEventListener("resize", closeMenus);
   applyTheme();
   renderProfile();
-  $("messages").addEventListener("click", handleMessageClick);
+  const messages = $("messages");
+  messages.addEventListener("click", handleMessageClick);
+  const jump = $("scroll-bottom");
+  jump.onclick = () => { scrollToBottom(); jump.classList.add("hidden"); };
+  const updateJump = () => jump.classList.toggle("hidden",
+    !currentConversation() || messages.scrollHeight - messages.clientHeight - messages.scrollTop < 120);
+  messages.addEventListener("scroll", updateJump, {passive:true});
+  window.addEventListener("resize", updateJump);
 
   $("model-select").addEventListener("change", event => selectModel(Number(event.target.value)));
   $("model-button").addEventListener("click", toggleModelMenu);
@@ -227,7 +269,7 @@ function bindEvents() {
     }
   });
   prompt.addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && (!onAndroid() || event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       if (!busy) sendMessage();
     }
