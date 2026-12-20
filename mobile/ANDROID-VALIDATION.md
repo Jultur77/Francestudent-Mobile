@@ -20,13 +20,13 @@ La priorité P0 couvre le démarrage et les données de compte, P1 les fonctions
 | P1 | Des réponses tardives pouvaient remplacer les données à l’écran. Plusieurs requêtes renouvelant la session pouvaient partir simultanément. | Un renouvellement partagé par session. Les retours d’un autre compte sont écartés. Tests de changement de session pendant une requête et un transfert. |
 | P1 | L’arrêt du processus de rendu de la WebView pouvait fermer l’application. | À partir d’Android 8, un dialogue natif propose de rouvrir l’activité ou de fermer. Il ne répète pas les actions. Un brouillon non enregistré peut être perdu. |
 | P1 | L’échec des tests JavaScript ne bloquait pas systématiquement le traitement Android. Un émulateur CI était recherché au mauvais emplacement. | Tests bloquants sur PR, répertoire d’émulation explicite, contrôle de l’APK, nouvelles tentatives limitées aux erreurs HTTP transitoires de téléchargement Gradle. |
-| P2 | Onglets tronqués, contraste du code, styles concurrents et retour en bas de conversation. | Typographie, espacements, onglets adaptatifs, code contrasté, action de retour en bas et navigation Retour Android. |
+| P2 | Onglets tronqués, contraste du code, styles concurrents et retour en bas de conversation. | Typographie, espacements, onglets adaptatifs, code contrasté, action de retour en bas et navigation Retour Android. En paysage, le titre de l’accueil et le bouton de connexion restent visibles au premier affichage. |
 
 ## Expérience et performances
 
 L’accueil propose une explication, une fiche ou un quiz, avec un texte modifiable avant envoi. Le formulaire de connexion utilise des libellés, un bouton pour masquer le mot de passe et une illustration de campus. Les paramètres regroupent compte, réglages généraux, skills et MCP. Les thèmes clair, sombre et système restent disponibles. La disposition prend en compte le clavier, les écrans étroits et les tablettes. Entrée ajoute une ligne sur Android. Le bouton d’envoi et Ctrl + Entrée envoient le message.
 
-- Les feuilles CSS à la racine de `www/` passent de 18 à 13 et de 330 228 à 138 713 octets avant compression. La baisse de 58 % porte sur les styles, pas sur la taille de l’APK.
+- Les feuilles CSS à la racine de `www/` passent de 18 à 13 et de 330 228 à 139 671 octets avant compression. La baisse de 58 % porte sur les styles, pas sur la taille de l’APK.
 - Le texte en cours est regroupé toutes les 40 ms, puis toutes les 100 ms au-delà de 8 000 caractères. Pour les longues réponses, la mise en forme complète reprend à la fin. Un test de 1 000 fragments synchrones vérifie le dernier affichage. Le défilement suit la réponse si le lecteur est resté près du bas.
 - Les écritures IndexedDB sont regroupées par compte. Les aperçus texte lisent au plus 512 000 octets. L’aperçu PDF dessine une page à la fois. Enregistrement et partage natifs passent par une tâche de fond.
 - Aucune mesure de fluidité, de consommation de mémoire ou d’autonomie sur téléphone physique n’a été réalisée.

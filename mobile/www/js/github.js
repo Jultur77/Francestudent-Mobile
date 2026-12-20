@@ -53,7 +53,7 @@ function renderGithubCard() {
   if (profile?.avatar) avatar.src = profile.avatar;
   else avatar.removeAttribute("src");
   status.textContent = loading ? "Vérification du compte et des outils…" : ready
-    ? "Connecté · " + profile.tools.length + " outils · MCP " + profile.version
+    ? "Connecté · " + profile.tools.length + (profile.tools.length === 1 ? " outil" : " outils") + " · MCP " + profile.version
     : "Utilise un jeton personnel à droits limités. Chaque appel nécessite ton accord.";
   connect.disabled = loading || !githubPlugin();
   connect.textContent = ready ? "Remplacer le jeton" : "Connecter GitHub";
@@ -162,7 +162,7 @@ async function runGithubTool(proposal, conversationId) {
     if (epoch !== githubState.epoch || account !== store.profile?.email) return "expired";
     if (!result?.text) throw {code:"NO_TEXT"};
     if (test) {
-      $("github-connect-status").textContent = "Connexion vérifiée · get_me a répondu · " + profile.tools.length + " outils";
+      $("github-connect-status").textContent = "Connexion vérifiée · get_me a répondu · " + profile.tools.length + (profile.tools.length === 1 ? " outil" : " outils");
       return "done";
     }
     if (conversationId !== currentId) return "expired";

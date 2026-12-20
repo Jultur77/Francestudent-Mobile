@@ -472,7 +472,7 @@ function mcpItem(server) {
         return;
       }
       const updated = mcpItem({...server,available_tools:discovered});
-      updated.querySelector('[role="status"]').textContent = "Découverte réussie · " + discovered.length + " outil(s)";
+      updated.querySelector('[role="status"]').textContent = "Découverte réussie · " + discovered.length + (discovered.length === 1 ? " outil" : " outils");
       item.replaceWith(updated);
     }).catch(err => {
       status.textContent = "Connexion non vérifiée";

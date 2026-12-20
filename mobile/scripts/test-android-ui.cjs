@@ -51,6 +51,10 @@ async function scenario(browser, width, height, colorScheme) {
   assert.equal(await page.textContent("#login-error"),"");
   assert.equal(await page.locator(".cookie-login").count(),0);
   await inside("#password-input");
+  if (width > height) {
+    const button = await page.locator("#login-button").boundingBox();
+    assert.ok(button.y + button.height <= height, "Connexion hors du premier écran en paysage");
+  }
   await click("#password-reveal");
   assert.equal(await page.getAttribute("#password-input","type"), "text");
   await click("#password-reveal");
@@ -85,6 +89,11 @@ async function scenario(browser, width, height, colorScheme) {
     renderProfile();renderMessages();renderModels();renderHistory();updateSendButton();
   });
   await inside("#send");
+  assert.ok(await page.evaluate(()=>{
+    const title = document.querySelector("#empty-state h2").getBoundingClientRect();
+    const messages = document.querySelector("#messages").getBoundingClientRect();
+    return title.top >= messages.top - 1 && title.bottom <= messages.bottom + 1;
+  }),"Titre d’accueil masqué ou tronqué en "+width+" × "+height);
   if (await page.locator("[data-starter]").first().isVisible()) {
     await click("[data-starter]");
     assert.ok(await page.inputValue("#prompt"));
@@ -136,6 +145,7 @@ async function scenario(browser, width, height, colorScheme) {
   await click("#github-connect");
   await page.waitForSelector("#github-test:visible");
   assert.equal(await page.textContent("#github-identity"),"@demo");
+  assert.match(await page.textContent("#github-connect-status"), /1 outil ·/);
   await click("#github-test");
   await page.waitForFunction(()=>document.querySelector("#github-connect-status").textContent.includes("get_me"));
   await click("#settings-close");

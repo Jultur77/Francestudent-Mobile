@@ -323,7 +323,8 @@ function renderMessages() {
     if (message.role === "user") addUserActions(bubble.parentElement, index);
   });
   renderConversationModel();
-  scrollToBottom();
+  if (messages.length) scrollToBottom();
+  else box.scrollTop = 0;
 }
 
 let historyQuery = "";
