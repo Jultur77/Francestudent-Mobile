@@ -39,6 +39,12 @@ fs.writeFileSync(manifest, xml);
 
 // Use the existing FranceStudent mark for launcher, adaptive icon and cold start.
 const res = path.join(root, 'android/app/src/main/res');
+// Keep the launcher and activity labels Android-specific, including after a fresh cap add.
+const labels = path.join(res, 'values/strings.xml');
+const strings = fs.readFileSync(labels, 'utf8').replace(
+  /(<string name="(?:app_name|title_activity_main)">)[^<]*(<\/string>)/g, '$1FranceStudent$2'
+);
+fs.writeFileSync(labels, strings);
 const logo = path.join(root, 'www/image.png');
 for (const dir of fs.readdirSync(res)) {
   if (!/^mipmap-(m|h|x+h)dpi$/.test(dir)) continue;

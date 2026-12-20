@@ -39,6 +39,8 @@ public class AndroidSmokeTest {
     @Test public void opensLoginAndCancelsNativeGithubPrompt() throws Exception {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             app.onActivity(activity -> {
+                assertEquals("FranceStudent", activity.getApplicationInfo().loadLabel(activity.getPackageManager()).toString());
+                assertEquals("FranceStudent", activity.getTitle().toString());
                 for (String name : new String[]{"ChatStream", "SessionVault", "GitHubMcp", "FileSaver",
                         "ReplyNotifications"}) {
                     assertNotNull(name, activity.getBridge().getPlugin(name));
@@ -48,6 +50,7 @@ public class AndroidSmokeTest {
             });
             waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
             assertEquals("Capacitor platform", "true", evaluate(app, "onAndroid()"));
+            assertEquals("true", evaluate(app, "document.title === 'FranceStudent'"));
             assertEquals("Login initialized", "true", evaluate(app, "!$('login-error').textContent"));
             assertEquals("No session cookie field", "true", evaluate(app, "!document.querySelector('.cookie-login')"));
             assertEquals("\"password\"", evaluate(app, "$('password-input').type"));

@@ -4,7 +4,8 @@ const path = require("node:path");
 
 // Both clients share www/. Only change the generated Android copy.
 function androidIndex(html) {
-  return html.replace(/^[ \t]*<(?:link|script)\b[^>]*\bdata-platform="ios"[^>]*>(?:<\/script>)?[ \t]*\r?\n?/gm, "");
+  return html.replace("<title>FranceStudent Chat</title>", "<title>FranceStudent</title>")
+    .replace(/^[ \t]*<(?:link|script)\b[^>]*\bdata-platform="ios"[^>]*>(?:<\/script>)?[ \t]*\r?\n?/gm, "");
 }
 
 function prepareAndroidAssets(publicDir) {
