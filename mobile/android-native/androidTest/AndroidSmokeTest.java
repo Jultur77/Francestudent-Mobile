@@ -57,6 +57,17 @@ public class AndroidSmokeTest {
         }
     }
 
+    @Test public void recoveryDialogCanRecreateTheWebView() throws Exception {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            waitFor(app, "document.querySelector('#login-screen:not(.hidden)')");
+            // Exercise the same recovery UI without deliberately crashing the renderer.
+            app.onActivity(activity -> activity.showDisplayRecovery(activity.getBridge().getWebView()));
+            onView(withText("Rouvrir")).inRoot(isDialog()).perform(click());
+            waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
+            assertEquals("true", evaluate(app, "onAndroid() && !$('login-error').textContent"));
+        }
+    }
+
     @Test public void roundTripsASeparateTestValueUsingThePlatformKeystore() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         SecureValue test = new SecureValue(context, "instrumentation");
