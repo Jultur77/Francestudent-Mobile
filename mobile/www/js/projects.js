@@ -143,7 +143,7 @@ function renderProjectContext() {
   $("app").classList.toggle("project-active", Boolean(currentProject));
   $("project-context-name").textContent = currentProject?.name || "";
   const empty = $("empty-state");
-  empty.querySelector("h2").textContent = currentProject?.name || "Sur quoi veux-tu avancer ?";
+  empty.querySelector("h2").textContent = currentProject?.name || "Comment puis‑je t’aider aujourd’hui ?";
   empty.querySelector(".empty-help").textContent = currentProject?.customInstructions || (currentProject ? "Commence une nouvelle discussion dans ce projet." : "Écris ta question ou choisis un point de départ.");
 }
 

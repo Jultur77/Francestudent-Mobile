@@ -29,9 +29,9 @@
   <section id="login-screen" class="login-screen hidden">
     <div class="login-card">
       <div class="wordmark"><img src="image.png" alt="">FranceStudent</div>
-      <img class="campus-art" src="campus.svg" alt="">
+      <img class="desk-art" src="bureau.png" width="898" height="310" alt="">
       <h1>Bon retour !</h1>
-      <p class="login-help">Connecte-toi pour retrouver tes cours et tes discussions.</p>
+      <p class="login-help">Connecte-toi pour retrouver tes discussions et tes projets.</p>
       <form id="login-form">
         <label for="email-input">Adresse e-mail</label>
         <input type="email" id="email-input" class="login-input" placeholder="nom@exemple.fr" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" required>
@@ -360,14 +360,18 @@
           <div id="conversation-model" class="conversation-model hidden"></div>
           <div id="empty-state" class="empty-state">
             <div class="wordmark"><img src="image.png" alt="">FranceStudent</div>
-            <img class="campus-art" src="campus.svg" alt="">
-            <h2>Sur quoi veux-tu avancer ?</h2>
+            <img class="desk-art" src="bureau.png" width="898" height="310" alt="">
+            <h2>Comment puis‑je t’aider aujourd’hui ?</h2>
             <p class="empty-help">Écris ta question ou choisis un point de départ.</p>
-            <div class="study-starts" aria-label="Suggestions">
-              <button type="button" data-starter="Explique-moi pas à pas, avec un exemple concret, "><svg viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M8 15c0-2-3-3-3-7a7 7 0 1 1 14 0c0 4-3 5-3 7Z"/></svg><span>Comprendre une notion</span></button>
-              <button type="button" data-starter="Crée une fiche de révision claire et concise sur "><svg viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="3"/><path d="M3 8h4m-4 5h4m-4 4h4m4-9h5m-5 4h4"/></svg><span>Préparer une fiche</span></button>
-              <button type="button" data-starter="Prépare un quiz de 5 questions pour me faire réviser "><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>M’entraîner avec un quiz</span></button>
+            <div id="starter-list" class="chat-starters" role="group" aria-label="Suggestions" aria-live="polite" aria-atomic="true">
+              <button type="button" data-starter><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M8 15c0-2-3-3-3-7a7 7 0 1 1 14 0c0 4-3 5-3 7Z"/></svg><span></span></button>
+              <button type="button" data-starter><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="3"/><path d="M3 8h4m-4 5h4m-4 4h4m4-9h5m-5 4h4"/></svg><span></span></button>
+              <button type="button" data-starter><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span></span></button>
             </div>
+            <button type="button" id="more-starters" aria-controls="starter-list" aria-label="Afficher d’autres idées">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h2c5 0 9 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 3.5-1.6 5-3.5m4-5C15.5 7.6 17 6 19 6h2m-3-3 3 3-3 3"/></svg>
+              Autres idées
+            </button>
           </div>
           <div id="thread" class="sr-only" role="status" aria-live="polite"></div>
         </section>
@@ -446,6 +450,7 @@
   <script src="js/powerpoint-visuals.js"></script>
   <script src="js/powerpoint.js"></script>
 <script src="js/quiz.js"></script>
+  <script src="js/starters.js"></script>
   <script src="js/conversations.js"></script>
   <script src="js/media.js"></script>
 <script src="js/composer.js"></script>

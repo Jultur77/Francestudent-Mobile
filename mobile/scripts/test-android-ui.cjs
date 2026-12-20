@@ -98,10 +98,33 @@ async function scenario(browser, width, height, colorScheme) {
     const messages = document.querySelector("#messages").getBoundingClientRect();
     return title.top >= messages.top - 1 && title.bottom <= messages.bottom + 1;
   }),"Titre d’accueil masqué ou tronqué en "+width+" × "+height);
-  if (await page.locator("[data-starter]").first().isVisible()) {
-    await click("[data-starter]");
-    assert.ok(await page.inputValue("#prompt"));
-  }
+  const ideas = () => page.locator("[data-starter] span").allTextContents();
+  const firstIdeas = await ideas();
+  assert.deepEqual(firstIdeas, ["Trouver une idée de repas","Rédiger un message","Comprendre une notion"]);
+  await page.waitForFunction(()=>document.querySelector("#empty-state .desk-art").naturalWidth > 0);
+  assert.ok(await page.evaluate(()=>{
+    const region = $("messages").getBoundingClientRect();
+    return [...document.querySelectorAll("[data-starter],#more-starters")].every(button => {
+      const box = button.getBoundingClientRect();
+      return box.height >= 44 && box.top >= region.top - 1 && box.bottom <= region.bottom + 1;
+    });
+  }), "Suggestions ou bouton Autres idées masqués");
+  await page.fill("#prompt","des tomates et du riz");
+  await click("[data-starter]");
+  const draft = await page.inputValue("#prompt");
+  assert.equal(draft,"Propose-moi un repas simple avec des tomates et du riz");
+  await page.evaluate(()=>renderMessages());
+  assert.deepEqual(await ideas(), firstIdeas);
+  await click("#more-starters");
+  const nextIdeas = await ideas();
+  assert.ok(nextIdeas.every(label=>!firstIdeas.includes(label)));
+  assert.equal(await page.inputValue("#prompt"),draft);
+  const second = page.locator("[data-starter]").nth(1);
+  await second.click();
+  assert.equal(await page.inputValue("#prompt"),await second.getAttribute("data-starter")+"des tomates et du riz");
+  assert.equal(await page.evaluate(()=>store.conversations.length),0);
+  await click("#quick-new");
+  assert.ok((await ideas()).every(label=>!nextIdeas.includes(label)));
   await page.fill("#prompt","Ligne 1");
   await page.press("#prompt","End");
   await page.press("#prompt","Enter");
@@ -156,7 +179,9 @@ async function scenario(browser, width, height, colorScheme) {
   await click("#history-pinned");
   assert.deepEqual(await titles(), ["Plan de révision","Algèbre"]);
   await page.fill("#search-input","plan");
+  const beforeNew = await ideas();
   await click("#new-chat");
+  assert.ok((await ideas()).every(label=>!beforeNew.includes(label)));
   assert.equal(await page.inputValue("#search-input"),"");
   assert.equal(await page.getAttribute("#history-pinned","aria-pressed"),"false");
   await page.evaluate(()=>{ store.conversations = []; renderHistory(); });
@@ -254,6 +279,10 @@ async function scenario(browser, width, height, colorScheme) {
   assert.match(await page.inputValue("#prompt"), /résultat local/);
   assert.deepEqual(await page.evaluate(()=>window.invocations.map(call=>call.name)),["get_me","get_me"]);
   assert.equal(await page.evaluate(()=>currentConversation().messages.length),2);
+  const beforeReload = await ideas();
+  await page.reload();
+  await page.waitForSelector("#login-screen:not(.hidden)");
+  assert.ok((await ideas()).every(label=>!beforeReload.includes(label)));
   assert.deepEqual(errors,[]);
   console.log("OK",width,height,colorScheme);
   await page.close();

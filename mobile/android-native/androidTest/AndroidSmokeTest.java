@@ -61,6 +61,23 @@ public class AndroidSmokeTest {
         }
     }
 
+    @Test public void refreshesAllThreeSuggestionsWithoutSendingOrLosingDraft() throws Exception {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
+            evaluate(app, "$('login-screen').classList.add('hidden'); $('app').classList.remove('hidden');" +
+                "window.ideas = () => Array.from(document.querySelectorAll('[data-starter]'), b => b.textContent);" +
+                "window.firstIdeas = ideas(); $('prompt').value='mon brouillon'; true");
+            waitFor(app, "document.querySelector('#empty-state .desk-art').naturalWidth > 0");
+            assertEquals("true", evaluate(app, "new Set(firstIdeas).size === 3"));
+            assertEquals("true", evaluate(app, "$('more-starters').click(); " +
+                "ideas().every(label => !firstIdeas.includes(label)) && $('prompt').value === 'mon brouillon'"));
+            assertEquals("true", evaluate(app, "document.querySelector('[data-starter]').click(); " +
+                "$('prompt').value.endsWith('mon brouillon') && $('prompt').value.length > 13 && !currentId && !busy"));
+            assertEquals("true", evaluate(app, "window.secondIdeas = ideas(); $('quick-new').click(); " +
+                "ideas().every(label => !secondIdeas.includes(label))"));
+        }
+    }
+
     @Test public void filtersDiscussionsAndClosesActionsBeforeTheDrawer() throws Exception {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");

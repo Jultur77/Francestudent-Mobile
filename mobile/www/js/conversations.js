@@ -675,6 +675,7 @@ function newConversation() {
   if (busy) return;
   resetHistoryFilters();
   currentId = null;
+  rotateStarters();
   if (defaultAgentValid() && store.agentId !== store.defaultAgentId) {
     applyDefaultModel();
     saveStore();

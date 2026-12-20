@@ -11,16 +11,7 @@ function bindEvents() {
   document.addEventListener("visibilitychange", () => { if (document.hidden) revealPassword(false); });
   $("login-form").addEventListener("submit", () => revealPassword(false));
   $("quick-new").onclick = () => busy ? showToast("Arrête la réponse en cours avant de changer de discussion.") : newConversation();
-  for (const button of document.querySelectorAll("[data-starter]")) {
-    button.onclick = () => {
-      const field = $("prompt");
-      field.value = button.dataset.starter + field.value;
-      field.focus();
-      field.setSelectionRange(field.value.length,field.value.length);
-      resizePrompt();
-      updateSendButton();
-    };
-  }
+  setupStarters();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
   if (onAndroid()) {
     document.documentElement.classList.add("native-android");
