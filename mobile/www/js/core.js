@@ -103,6 +103,14 @@ async function selectAccountHistory(email) {
     storageWarning("Historique local indisponible. Relance l’application.");
   }
 }
+
+async function selectUnverifiedAccountHistory() {
+  if (conversationWrite) await conversationWrite;
+  currentId = null;
+  store.conversations = [];
+  // A fresh in-memory key prevents one account's history being reused by another.
+  historyKey = "pending:" + makeId();
+}
 let storageWarningAt = 0;
 function storageWarning(message) {
   if (Date.now() - storageWarningAt < 30000) return;
