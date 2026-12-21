@@ -8,6 +8,27 @@ function showLogin(message) {
   error.classList.toggle("hidden", !message);
 }
 
+let profileRetryPending = false;
+let profileRetryInProgress = false;
+
+async function retryPendingProfile() {
+  if (!profileRetryPending || profileRetryInProgress || !store.session) return;
+  profileRetryInProgress = true;
+  try {
+    if (await loadProfile()) {
+      profileRetryPending = false;
+      renderHistory();
+      renderMessages();
+      showToast("Ton compte est chargé. Tes discussions sont à jour.");
+      syncConversationsFromServer();
+    }
+  } catch (error) {
+    console.warn("Impossible de recharger le profil FranceStudent.", error);
+  } finally {
+    profileRetryInProgress = false;
+  }
+}
+
 async function showApp() {
   const restoring = Boolean(store.profile?.email);
   if (restoring) {
@@ -18,16 +39,25 @@ async function showApp() {
     renderProfile();
     $("startup-screen")?.remove();
   }
+
+  // The caller has already obtained a valid API token. A failed /user/me
+  // request must not turn a successful authentication into a login failure.
   const profileReady = await loadProfile();
+  profileRetryPending = !profileReady;
   if (!profileReady && !store.profile?.email) {
-    showLogin("Impossible de charger ton compte. Vérifie ta connexion et réessaie.");
-    return;
+    // Do not show the previous account's local conversations while the new
+    // account identity is still unknown. A successful retry selects its own history.
+    await selectUnverifiedAccountHistory();
   }
+
   $("login-screen").classList.add("hidden");
   $("app").classList.remove("hidden");
   if (!restoring) { renderHistory(); renderMessages(); }
   updateSendButton();
   renderProfile();
+  if (!profileReady) {
+    showToast("Connexion établie, mais le profil n’a pas encore répondu. Un nouvel essai sera effectué au retour dans l’application.", true);
+  }
   if (profileReady && onAndroid()) {
     githubAction("refresh");
     await openReplyNotification();
@@ -39,6 +69,7 @@ async function showApp() {
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !busy && !$("app").classList.contains("hidden")) {
+    retryPendingProfile();
     syncConversationsFromServer();
   }
 });
@@ -323,6 +354,7 @@ async function activateSession(session) {
   store.profile = null;
   store.avatar = "";
   currentId = null;
+  profileRetryPending = false;
   store.session = session;
   auth.accessToken = "";
   auth.expiresAt = 0;
@@ -424,6 +456,7 @@ async function logout() {
   closeSettings();
   store.session = "";
   store.profile = null;
+  profileRetryPending = false;
   store.customInstructionsManaged = false;
   store.imageSettingsPending = false;
   store.webSearchMode = "open";
