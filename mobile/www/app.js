@@ -1,5 +1,7 @@
 "use strict";
 
+const PROFILE_RETRY_MS = 20000;
+
 function bindEvents() {
   const password = $("password-input"), reveal = $("password-reveal");
   const revealPassword = visible => {
@@ -266,8 +268,16 @@ function bindEvents() {
   for (const inputId of ["photo-input", "file-input", "camera-input"]) {
     $(inputId).addEventListener("change", async event => {
       const input = event.target;
-      await addFiles(input.files);
-      input.value = "";
+      // Toujours vider le sélecteur : sinon, après une erreur, choisir de
+      // nouveau le même fichier ne déclenche plus rien.
+      try {
+        await addFiles(input.files);
+      } catch (error) {
+        console.warn("Ajout de fichier impossible", error);
+        showToast("Impossible d’ajouter ce fichier. Réessaie.", true);
+      } finally {
+        input.value = "";
+      }
     });
   }
   $("attachments").addEventListener("click", event => {
@@ -347,6 +357,10 @@ async function startApp() {
   await initializeConversationStorage();
   saveStore();
   bindEvents();
+  // Sans effet dès que le profil est chargé (voir retryPendingProfile).
+  setInterval(() => {
+    if (!document.hidden && !busy) retryPendingProfile();
+  }, PROFILE_RETRY_MS);
   if (!store.session) {
     showLogin(sessionError);
     return;
