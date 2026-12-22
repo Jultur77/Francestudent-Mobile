@@ -497,7 +497,8 @@ async function syncConversation(conversation, method, suffix, body) {
       method,
       body: body ? JSON.stringify(body) : undefined
     });
-    return response.ok;
+    // Déjà supprimée depuis un autre appareil : l'objectif est atteint.
+    return response.ok || (method === "DELETE" && !suffix && [404, 410].includes(response.status));
   } catch {
     return false;
   }
@@ -533,6 +534,28 @@ function serverTime(value) {
   return Number.isFinite(time) ? time : 0;
 }
 
+// Suppressions confirmées depuis l'ouverture : une liste demandée juste avant
+// la suppression peut encore contenir la conversation.
+const confirmedDeletions = new Set();
+const deletionsInProgress = new Set();
+
+// Tant que le serveur n'a pas confirmé, l'identifiant reste dans store.deletedChatIds.
+async function deleteChatOnServer(chatId) {
+  if (deletionsInProgress.has(chatId)) return true;
+  deletionsInProgress.add(chatId);
+  try {
+    const done = await syncConversation({ chatId }, "DELETE", "");
+    if (done) {
+      confirmedDeletions.add(chatId);
+      store.deletedChatIds = (store.deletedChatIds || []).filter(id => id !== chatId);
+      saveStore();
+    }
+    return done;
+  } finally {
+    deletionsInProgress.delete(chatId);
+  }
+}
+
 async function syncConversationsFromServer() {
   if (serverSyncRunning || !store.session) return;
   const session = store.session;
@@ -546,23 +569,29 @@ async function syncConversationsFromServer() {
     let changed = false;
     for (const chat of chats) {
       if (!chat || !chat.id) continue;
+      if (confirmedDeletions.has(chat.id)) continue;
+      if ((store.deletedChatIds || []).includes(chat.id)) {
+        // Supprimée sur le téléphone, pas encore sur le serveur : réessayer.
+        deleteChatOnServer(chat.id);
+        continue;
+      }
       const updatedAt = serverTime(chat.lastMessageAt) || serverTime(chat.createdAt) || Date.now();
       let conversation = store.conversations.find(c => c.chatId === chat.id);
       if (!conversation) {
         conversation = {
-   id: makeId(),
-   chatId: chat.id,
-   projectId: chat.projectId || null,
-   title: String(chat.title || "Sans titre"),
-   agentId: chat.agent && Number.isInteger(Number(chat.agent.id)) ? Number(chat.agent.id) : store.agentId,
-   messages: [],
-   updatedAt,
-   pinned: chat.isPinned === true,
-   needsLoad: true
+          id: makeId(),
+          chatId: chat.id,
+          projectId: chat.projectId || null,
+          title: String(chat.title || "Sans titre"),
+          agentId: chat.agent && Number.isInteger(Number(chat.agent.id)) ? Number(chat.agent.id) : store.agentId,
+          messages: [],
+          updatedAt,
+          pinned: chat.isPinned === true,
+          needsLoad: true
         };
         store.conversations.push(conversation);
         changed = true;
- continue;
+        continue;
       }
       const serverAgentId = chat.agent ? Number(chat.agent.id) : NaN;
       if ((chat.projectId || null) !== (conversation.projectId || null)) { conversation.projectId = chat.projectId || null; changed = true; }
@@ -570,9 +599,9 @@ async function syncConversationsFromServer() {
       if (chat.title && chat.title !== conversation.title) { conversation.title = String(chat.title); changed = true; }
       if (typeof chat.isPinned === "boolean" && chat.isPinned !== conversation.pinned) { conversation.pinned = chat.isPinned; changed = true; }
       if (updatedAt > (conversation.updatedAt || 0) + 1000 && conversation !== activeConversation && !conversation.pendingResponse) {
- conversation.updatedAt = updatedAt;
+        conversation.updatedAt = updatedAt;
         conversation.needsLoad = true;
- changed = true;
+        changed = true;
       }
     }
     if (changed) {
@@ -608,9 +637,9 @@ async function loadConversationFromServer(conversation) {
         collectSourceUrls({ parts: item.parts, webSearchDomains: item.webSearchDomains }, found, new Set());
         if (found.length) entry.sources = found;
         const pics = collectGeneratedImages(item)
-   .map(img => img.id && item.id ? { id: img.id, messageId: item.id, chatId: conversation.chatId } : img.data ? { data: img.data } : img.url ? { url: img.url } : null)
-   .filter(Boolean);
- if (pics.length) entry.images = pics;
+          .map(img => img.id && item.id ? { id: img.id, messageId: item.id, chatId: conversation.chatId } : img.data ? { data: img.data } : img.url ? { url: img.url } : null)
+          .filter(Boolean);
+        if (pics.length) entry.images = pics;
       }
       messages.push(entry);
     }
@@ -693,11 +722,17 @@ async function deleteConversation(id) {
   if (!conversation) return;
   if (!confirm("Supprimer la conversation \u00AB " + (conversation.title || "Sans titre") + " \u00BB ?")) return;
   store.conversations = store.conversations.filter(c => c.id !== id);
+  const chatId = conversation.chatId;
+  if (chatId) {
+    store.deletedChatIds = [...(store.deletedChatIds || []).filter(item => item !== chatId), chatId].slice(-200);
+  }
   if (currentId === id) currentId = null;
   saveStore();
   renderMessages();
   renderHistory();
-  if (!(await syncConversation(conversation, "DELETE", ""))) console.warn("Suppression non synchronis\u00E9e avec le serveur.");
+  if (chatId && !(await deleteChatOnServer(chatId))) {
+    console.warn("Suppression non synchronis\u00E9e avec le serveur : nouvel essai \u00E0 la prochaine synchronisation.");
+  }
 }
 
 const ICON_PATHS = {
@@ -750,9 +785,9 @@ async function loadProfile() {
   let loaded = false;
   try {
     const response = await apiFetch("/user/me");
-    if (!response.ok) return;
+    if (!response.ok) return false;
     const data = await response.json();
-    if (!data || typeof data !== "object") return;
+    if (!data || typeof data !== "object") return false;
     if (!data.email || session !== store.session) return false;
     if (store.profile?.email !== data.email) store.avatar = "";
     await selectAccountHistory(data.email);
@@ -760,7 +795,8 @@ async function loadProfile() {
     store.profile = { name: String(data.name || ""), email: String(data.email || "") };
     saveStore();
     loaded = true;
-  } catch {
+  } catch (error) {
+    console.warn("Chargement du profil impossible :", error && error.message);
   }
   renderProfile();
   return loaded;
@@ -781,4 +817,3 @@ function toggleSettingsMenu(event) {
   if (settingsOpen()) closeSettings();
   else openSettings();
 }
-
