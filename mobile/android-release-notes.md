@@ -1,16 +1,24 @@
-Nouveau design propre et lisible + tous les modèles d'image.
+### Nouveautés
 
-- Fini l'effet aurora et les transparences : surfaces pleines et opaques
-  partout, paramètres nets et lisibles, plus aucun bouton décalé.
-- Design sombre soigné, police Inter, accent violet unique, animations
-  discrètes.
-- Tous les modèles de génération d'images officiels : GPT Image 2.6
-  Sunburst, 2.6 Flare, 2.5 Sunburst, 2.5 Flare et gpt-image-2, utilisés
-  via ton compte France Student comme sur le site.
-- Bouton natif « Connecter GitHub » dans Paramètres → MCP : un toucher
-  ajoute le serveur MCP officiel GitHub et lance la connexion de ton compte.
-- Mode éducation amélioré et toutes les corrections précédentes inclus.
-- Version 1.3.4 (build 16).
+- Nouvel accueil illustré avec des suggestions renouvelées, menu redessiné, recherche dans les discussions et filtre des épinglées.
+- Connexion GitHub par jeton, conservé dans le coffre sécurisé d'Android. Chaque action demande une confirmation.
+- Session FranceStudent chiffrée sur le téléphone et historique séparé par compte.
+- Partage de fichiers, aperçu PDF page par page et notifications de fin de réponse.
+- Animations de la 1.5.1 conservées : recherche web, pourcentage des images, création de quiz et de cartes mémoire.
 
-**Installation :** ouvrir `FranceStudent-Android.apk` par-dessus la version
-signée précédente, la mise à jour se fait normalement.
+### Corrections
+
+- Une panne du serveur ne déconnecte plus le compte.
+- La connexion reconnaît l'ancien et le nouveau cookie de session du site.
+- Le profil est rechargé automatiquement s'il n'a pas répondu à l'ouverture.
+- Un problème de lecture du stockage ne peut plus effacer l'historique local.
+- Une discussion supprimée ne revient plus après la synchronisation.
+- L'import de skills passe par l'envoi natif Android.
+- Les Paramètres s'ouvrent avec une seule requête pour les modèles d'image, au lieu de 14.
+- Le sélecteur de fichiers fonctionne de nouveau après une erreur.
+
+### À savoir
+
+- France IDE (association par QR code) n'est plus présent dans la version Android.
+
+**Installation :** ouvrir `FranceStudent-Android.apk` par-dessus la version signée précédente, sans la désinstaller.
