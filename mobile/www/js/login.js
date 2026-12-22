@@ -21,6 +21,7 @@ async function retryPendingProfile() {
       renderMessages();
       showToast("Ton compte est chargé. Tes discussions sont à jour.");
       syncConversationsFromServer();
+      if (onAndroid()) githubAction("refresh");
     }
   } catch (error) {
     console.warn("Impossible de recharger le profil FranceStudent.", error);
@@ -56,7 +57,7 @@ async function showApp() {
   updateSendButton();
   renderProfile();
   if (!profileReady) {
-    showToast("Connexion établie, mais le profil n’a pas encore répondu. Un nouvel essai sera effectué au retour dans l’application.", true);
+    showToast("Le profil n’a pas encore répondu. L’application réessaie automatiquement.", true);
   }
   if (profileReady && onAndroid()) {
     githubAction("refresh");
@@ -108,6 +109,18 @@ function storeCookies(headers, jar) {
   }
 }
 
+// Cherche le cookie de session sous chacun de ses noms connus. Auth.js découpe
+// les gros cookies en « nom.0 », « nom.1 »… : on les recolle dans l'ordre.
+function sessionFromCookies(jar) {
+  for (const name of SESSION_COOKIES) {
+    if (jar.has(name)) return { name, value: jar.get(name) };
+    let value = "";
+    for (let part = 0; jar.has(name + "." + part); part++) value += jar.get(name + "." + part);
+    if (value) return { name, value };
+  }
+  return null;
+}
+
 function createLoginSession() {
   const http = nativeHttp();
   const jars = new Map();
@@ -127,18 +140,18 @@ function createLoginSession() {
         url: target.toString(),
         method,
         data,
-        headers: {
-          "User-Agent": USER_AGENT,
+ headers: {
+   "User-Agent": USER_AGENT,
           Accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
-          "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
-          Referer: referer || ORIGIN + "/",
+   "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+   Referer: referer || ORIGIN + "/",
           ...(cookie ? { Cookie: cookie } : {}),
-          ...headers
+   ...headers
         },
         responseType: "text",
         disableRedirects: true,
-        connectTimeout: LOGIN_TIMEOUT_MS,
-        readTimeout: LOGIN_TIMEOUT_MS
+ connectTimeout: LOGIN_TIMEOUT_MS,
+ readTimeout: LOGIN_TIMEOUT_MS
       });
     } catch (error) {
       throw new Error("Réseau indisponible : " + (error && error.message ? error.message : error));
@@ -211,8 +224,8 @@ function parseForms(doc, baseUrl) {
       })),
       buttons: [...form.querySelectorAll("button")].map(button => ({
         name: button.getAttribute("name") || "",
-        value: button.getAttribute("value") || "",
-        type: (button.getAttribute("type") || "submit").toLowerCase(),
+ value: button.getAttribute("value") || "",
+ type: (button.getAttribute("type") || "submit").toLowerCase(),
         label: button.textContent.replace(/\s+/g, " ").trim()
       }))
     };
@@ -292,10 +305,11 @@ async function submitForm(session, form, body, referer, stop) {
   return followRedirects(session, response, stop);
 }
 
+// Renvoie { name, value } : le nom du cookie compte autant que sa valeur.
 async function loginWithPassword(email, password) {
   const session = createLoginSession();
   const jar = session.jarFor(new URL(ORIGIN).host);
-  const stop = () => jar.has(SESSION_COOKIE);
+  const stop = () => Boolean(sessionFromCookies(jar));
 
   const authorizeUrl = await startOAuth(session);
   let response = await followRedirects(session, await session.request(authorizeUrl), stop);
@@ -309,15 +323,15 @@ async function loginWithPassword(email, password) {
 
     if (loginForm) {
       if (submitted) {
-        const alert = doc.querySelector(".alert-danger, .alert-error, .login-error, .errorbox");
+ const alert = doc.querySelector(".alert-danger, .alert-error, .login-error, .errorbox");
         const detail = alert ? alert.textContent.replace(/\s+/g, " ").trim().slice(0, 200) : "";
-        throw authError("Identifiants refusés" + (detail ? " : " + detail : "."));
+ throw authError("Identifiants refusés" + (detail ? " : " + detail : "."));
       }
       if (doc.querySelector(".g-recaptcha, .h-captcha, .cf-turnstile")) {
         throw authError("La page de connexion demande un captcha. Termine la connexion sur le site FranceStudent.");
       }
       if (loginForm.form.method !== "POST" || new URL(loginForm.form.action).origin !== new URL(response.url).origin)
-        throw authError("Formulaire de connexion non pris en charge.");
+ throw authError("Formulaire de connexion non pris en charge.");
       submitted = true;
       response = await submitForm(session, loginForm.form, buildLoginBody(loginForm, email, password), response.url, stop);
       continue;
@@ -338,16 +352,19 @@ async function loginWithPassword(email, password) {
     throw authError("Page inattendue pendant la connexion (" + new URL(response.url).host + ", HTTP " + response.status + (title ? ", « " + title + " »" : "") + ").");
   }
 
-  if (!stop()) throw authError("Connexion incomplète : le cookie de session n'a pas été reçu.");
-  return jar.get(SESSION_COOKIE);
+  const found = sessionFromCookies(jar);
+  if (!found) throw authError("Connexion incomplète : le cookie de session n'a pas été reçu.");
+  return found;
 }
 
-async function activateSession(session) {
+async function activateSession(session, cookieName = store.sessionCookie) {
   if (store.session !== session) {
     store.webSearchMode = "open";
     store.customInstructionsManaged = false;
     store.imageSettingsPending = false;
     store.imageToolSynced = null;
+    // Discussions d'un compte jamais identifié : ne pas les donner au suivant.
+    if (historyKey.startsWith(PENDING_HISTORY)) store.conversations = [];
     if (typeof resetGithub === "function" && onAndroid()) resetGithub();
     if (typeof streamChat === "function") streamChat.sourceUploads?.clear();
   }
@@ -356,6 +373,7 @@ async function activateSession(session) {
   currentId = null;
   profileRetryPending = false;
   store.session = session;
+  store.sessionCookie = SESSION_COOKIES.includes(cookieName) ? cookieName : SESSION_COOKIE;
   auth.accessToken = "";
   auth.expiresAt = 0;
   try {
@@ -384,7 +402,8 @@ async function login(event) {
   setButtonWaiting(button, true);
   showLogin("");
   try {
-    await activateSession(await loginWithPassword(email, password));
+    const found = await loginWithPassword(email, password);
+    await activateSession(found.value, found.name);
     $("password-input").value = "";
   } catch (error) {
     showLogin(error.message);
@@ -395,14 +414,17 @@ async function login(event) {
 
 async function cookieLogin(event) {
   event.preventDefault();
-  const session = cleanSession($("session-input").value);
+  const raw = $("session-input").value;
+  const session = cleanSession(raw);
   if (!session) return;
+  // Si le nom a été collé avec la valeur (« nom=valeur »), le respecter.
+  const pasted = /^\s*["']?([\w.-]*session-token)=/i.exec(raw);
 
   const button = $("cookie-button");
   setButtonWaiting(button, true);
   showLogin("");
   try {
-    await activateSession(session);
+    await activateSession(session, pasted ? pasted[1] : undefined);
     $("session-input").value = "";
   } catch (error) {
     showLogin(error.message);
@@ -467,4 +489,3 @@ async function logout() {
   closeSidebar();
   showLogin("");
 }
-
