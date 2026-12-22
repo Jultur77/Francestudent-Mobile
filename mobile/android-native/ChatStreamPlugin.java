@@ -244,6 +244,8 @@ public class ChatStreamPlugin extends Plugin {
     // could not be completed » sur Android alors que le même envoi marche
     // depuis le navigateur. Ici le multipart est écrit directement, avec une
     // longueur fixe annoncée, comme un navigateur.
+    //
+    // Utilisé aussi pour l'import de skills (/skills, champ « files »).
     @PluginMethod
     public void upload(PluginCall call) {
         String value = call.getString("url");
@@ -258,7 +260,7 @@ public class ChatStreamPlugin extends Plugin {
         boolean allowed = url.getUserInfo() == null && (url.getPort() == -1 || url.getPort() == 443)
             && "https".equals(url.getProtocol())
             && "api.francestudent.ai".equals(url.getHost())
-            && ("/files/upload".equals(path) || "/filesv2".equals(path));
+            && ("/files/upload".equals(path) || "/filesv2".equals(path) || "/skills".equals(path));
         if (!allowed) {
             call.reject("Adresse d'envoi invalide.");
             return;
@@ -275,8 +277,10 @@ public class ChatStreamPlugin extends Plugin {
             mime = "application/octet-stream";
         }
         final String mimeType = mime;
+        // Deux noms de champ seulement : rien d'autre ne peut entrer dans l'en-tête multipart.
+        final String fieldName = "files".equals(call.getString("fieldName", "file")) ? "files" : "file";
         Thread thread = new Thread(
-            () -> runUpload(call, url, headers, fileName, mimeType, dataBase64),
+            () -> runUpload(call, url, headers, fieldName, fileName, mimeType, dataBase64),
             "francestudent-upload");
         thread.setDaemon(true);
         thread.start();
@@ -287,13 +291,13 @@ public class ChatStreamPlugin extends Plugin {
         return clean.isEmpty() ? "fichier" : clean;
     }
 
-    private void runUpload(PluginCall call, URL url, JSObject headers, String fileName, String mime, String dataBase64) {
+    private void runUpload(PluginCall call, URL url, JSObject headers, String fieldName, String fileName, String mime, String dataBase64) {
         HttpURLConnection conn = null;
         try {
             byte[] fileBytes = Base64.decode(dataBase64, 0);
             String boundary = "----FranceStudentBoundary" + UUID.randomUUID().toString().replace("-", "");
             byte[] head = ("--" + boundary + "\r\n"
-                + "Content-Disposition: form-data; name=\"file\"; filename=\"" + fileName + "\"\r\n"
+                + "Content-Disposition: form-data; name=\"" + fieldName + "\"; filename=\"" + fileName + "\"\r\n"
                 + "Content-Type: " + mime + "\r\n\r\n").getBytes(StandardCharsets.UTF_8);
             byte[] tail = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
 
