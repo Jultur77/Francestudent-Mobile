@@ -1,3 +1,8 @@
+### Correction de la 1.6.7 : jeton GitHub refusé
+
+- Le texte collé est mieux nettoyé : caractères invisibles, guillemets, mot « Bearer » ou jeton collé deux fois.
+- Si le jeton est refusé, une fenêtre précise la cause : texte incorrect, jeton non reconnu par GitHub ou refus de son serveur MCP. Elle n'affiche jamais le jeton.
+
 ### Nouveauté de la 1.6.6 : modifier sur GitHub sans confirmation
 
 - Nouvelle option « Modifier sans me demander » dans Paramètres → MCP → GitHub. Elle est désactivée au départ et s'active dans une fenêtre Android.

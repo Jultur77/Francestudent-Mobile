@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -21,6 +23,9 @@ class GitHubMcpClient {
     private static final String VERSION = "2025-11-25";
     private static final int LIMIT = 2 * 1024 * 1024;
     private static final int MAX_TOOLS = 300;
+    // Stops at a second prefix: a hidden field is easily pasted twice.
+    private static final Pattern TOKEN = Pattern.compile(
+        "github_pat_(?:(?!github_pat_)[A-Za-z0-9_])+|gh[pousr]_(?:(?!gh[pousr]_)[A-Za-z0-9_])+");
     private final String token;
     private String session, version, scopes;
     private int sequence;
@@ -36,9 +41,26 @@ class GitHubMcpClient {
         Failure(String code, String detail) { super(code); this.code = code; this.detail = detail; }
     }
 
-    GitHubMcpClient(String token) throws Failure {
-        if (token == null || !token.matches("[A-Za-z0-9_]{20,512}")) throw new Failure("TOKEN");
-        this.token = token;
+    GitHubMcpClient(String pasted) throws Failure {
+        token = clean(pasted);
+        if (!token.matches("[A-Za-z0-9_]{20,512}"))
+            throw new Failure("TOKEN", "Ce texte n’a pas la forme d’un jeton GitHub.\n\n" + describe(token));
+    }
+
+    /** Keeps only the token when the copy brought spaces, invisible characters or other text. */
+    static String clean(String pasted) {
+        if (pasted == null) return "";
+        String text = pasted.replaceAll("[\\s\\p{Z}\\p{C}]+", "");
+        Matcher found = TOKEN.matcher(text);
+        return found.find() ? found.group() : text;
+    }
+
+    // Type and length only: enough to spot a bad copy without showing the token.
+    private static String describe(String token) {
+        String kind = token.startsWith("github_pat_") ? "un jeton github_pat_ (93 caractères d’habitude)"
+            : token.startsWith("ghp_") ? "un jeton classique ghp_ (40 caractères d’habitude)"
+            : "un texte qui ne commence ni par github_pat_ ni par ghp_";
+        return "Reçu : " + kind + ", longueur " + token.length() + " caractères.";
     }
 
     HttpURLConnection open(String endpoint) throws IOException {
@@ -70,7 +92,9 @@ class GitHubMcpClient {
                 try (OutputStream out = conn.getOutputStream()) { out.write(data); }
             }
             int status = conn.getResponseCode();
-            if (status == 401) throw new Failure("TOKEN");
+            if (status == 401) throw new Failure("TOKEN", (rest
+                ? "GitHub ne reconnaît pas ce jeton : il est mal copié, expiré ou supprimé."
+                : "GitHub reconnaît ton compte, mais son serveur MCP refuse ce jeton.") + "\n\n" + describe(token));
             if (status == 429 || (status == 403 && "0".equals(conn.getHeaderField("X-RateLimit-Remaining"))))
                 throw new Failure("RATE");
             if (status == 403) throw new Failure("DENIED");

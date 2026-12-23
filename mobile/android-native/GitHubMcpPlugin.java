@@ -126,6 +126,18 @@ public final class GitHubMcpPlugin extends Plugin {
         }
     }
 
+    // Contains the type and length of the pasted text, never the token: a screenshot is safe.
+    private void explainRefusal(String detail) {
+        getActivity().runOnUiThread(() -> {
+            if (getActivity().isFinishing() || getActivity().isDestroyed() || (dialog != null && dialog.isShowing())) return;
+            dialog = new AlertDialog.Builder(getActivity()).setTitle("Jeton GitHub refusé")
+                .setMessage(detail + "\n\nGitHub n’affiche le jeton complet qu’une seule fois, juste après sa création. Utilise alors le bouton Copier de GitHub : le nom du jeton ne fonctionne pas.")
+                .setNeutralButton("Créer un jeton", (d, which) -> openTokenPage())
+                .setPositiveButton("Fermer", null).create();
+            dialog.show();
+        });
+    }
+
     // The PAT is entered natively. It never crosses the Capacitor bridge.
     @PluginMethod public void connect(PluginCall call) {
         String account = call.getString("account", "");
@@ -140,16 +152,22 @@ public final class GitHubMcpPlugin extends Plugin {
             input.setHint("Jeton d’accès personnel GitHub");
             input.setSingleLine(true);
             input.setSaveEnabled(false);
-            input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(520)});
+            // Large enough to never cut a token pasted with other text.
+            input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4000)});
             if (Build.VERSION.SDK_INT >= 26) input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
             FrameLayout box = new FrameLayout(builder.getContext());
             box.setPadding(dp(20), dp(8), dp(20), 0);
             box.addView(input);
             boolean shown = show(call, builder, box, "Se connecter", () -> {
-                // A copied token often carries spaces or a line break.
-                String token = input.getText().toString().replaceAll("\\s+", "");
+                String token = GitHubMcpClient.clean(input.getText().toString());
                 input.getText().clear();
-                run(call, () -> validate(account, token, true, false));
+                run(call, () -> {
+                    try { return validate(account, token, true, false); }
+                    catch (GitHubMcpClient.Failure error) {
+                        if ("TOKEN".equals(error.code) && error.detail != null) explainRefusal(error.detail);
+                        throw error;
+                    }
+                });
             }, () -> input.getText().clear());
             // Replacing the listener keeps the dialog open while the browser creates the token.
             if (shown) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> openTokenPage());
