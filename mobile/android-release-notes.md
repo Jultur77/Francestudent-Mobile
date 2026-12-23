@@ -1,3 +1,9 @@
+### Nouveautés de la 1.6.3
+
+- Le niveau de réflexion se choisit en haut du chat, dans le menu du modèle. Il est enregistré tout de suite et s'affiche à côté du nom du modèle. Réservé aux modèles GPT.
+- Pendant que l'assistant réfléchit, un seul point animé remplace les trois petits points.
+- En mode GitHub, la dernière image générée n'est plus jointe par erreur.
+
 ### Corrections de la 1.6.2 : GitHub
 
 - Le contenu des fichiers lus sur GitHub s'affiche. Avant, seul un message de confirmation apparaissait.

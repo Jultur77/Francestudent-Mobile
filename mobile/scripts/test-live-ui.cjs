@@ -49,6 +49,7 @@ async function scenario(browser, colorScheme) {
     renderProfile(); renderMessages(); renderModels(); renderHistory(); updateSendButton();
 
     const gate = () => new Promise(resolve => { window.nextStep = resolve; });
+    const FENCE = String.fromCharCode(96).repeat(3);
     const quiz = JSON.stringify({title:"Test", questions:[
       {type:"qcm", question:"Un ?", choices:["A","B"], answer:0},
       {type:"vf", question:"Deux ?", answer:true}
@@ -104,8 +105,47 @@ async function scenario(browser, colorScheme) {
   await page.waitForSelector(".fs-imggen", {state:"detached"});
   await page.waitForFunction(() => !busy);
   assert.equal(await page.evaluate(() => currentConversation().messages.at(-1).images.length), 1);
+
+  // Attente : un seul point visible.
+  await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.id = "typing-probe";
+    probe.innerHTML = TYPING_HTML;
+    $("messages").appendChild(probe);
+  });
+  await page.waitForFunction(() => [...document.querySelectorAll("#typing-probe .typing-indicator span")]
+    .filter(dot => dot.getBoundingClientRect().width > 0).length === 1);
+  await page.evaluate(() => $("typing-probe").remove());
+
+  // Niveau de réflexion : visible pour GPT, enregistré en une touche, absent ailleurs.
+  await page.evaluate(() => {
+    window.saved = [];
+    settingsApi = async (_path, options) => {
+      if (!options) return {gptReasoning:"low"};
+      window.saved.push(JSON.parse(options.body));
+      return {};
+    };
+    agents = [{id:-1002, name:"GPT 6 Luna", provider:"OpenAI", available:true}];
+    renderModels();
+  });
+  await page.waitForFunction(() => document.querySelector(".model-effort")?.textContent === "Faible");
+  await page.locator("#model-button").click();
+  await page.waitForSelector("#model-menu:not(.hidden) .chat-reasoning");
+  assert.equal(await page.locator("[data-chat-reasoning]").count(), 6);
+  const menu = await page.locator("#model-menu").boundingBox();
+  assert.ok(menu.x >= 0 && menu.x + menu.width <= 391, "Menu du modèle hors écran");
+  await page.locator('[data-chat-reasoning="high"]').click();
+  await page.waitForFunction(() => document.querySelector(".model-effort")?.textContent === "Élevé" && !chatReasoning.saving);
+  assert.deepEqual(await page.evaluate(() => window.saved), [{gptReasoning:"high"}]);
+  assert.equal(await page.locator("#model-menu").isVisible(), false);
+  await page.evaluate(() => {
+    agents = [{id:-1002, name:"Claude", provider:"Anthropic", available:true}];
+    renderModels();
+  });
+  assert.equal(await page.locator(".model-effort, [data-chat-reasoning]").count(), 0);
+
   assert.deepEqual(errors, []);
-  console.log("OK : recherche, quiz et image en direct", colorScheme);
+  console.log("OK : recherche, quiz, image, attente et niveau de réflexion", colorScheme);
   await page.close();
 }
 
