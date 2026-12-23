@@ -92,6 +92,18 @@ public class GitHubMcpClientTest {
         assertEquals("test-session", f.sent.get(5).getRequestProperty("Mcp-Session-Id"));
         assertEquals("2025-11-25", f.sent.get(5).getRequestProperty("MCP-Protocol-Version"));
     }
+    @Test public void onlyDeclaredReadsSkipTheApproval() throws Exception {
+        Fixture f = new Fixture();
+        f.start(HELLO);
+        f.rpc(2, "{\"tools\":[" + TOOL
+            + ",{\"name\":\"get_file\",\"inputSchema\":{\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true}}"
+            + ",{\"name\":\"push_files\",\"inputSchema\":{\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false}}]}");
+        f.discover();
+        assertTrue(f.isReadOnly("get_file"));
+        assertFalse("No annotation", f.isReadOnly("get_me"));
+        assertFalse(f.isReadOnly("push_files"));
+        assertFalse(f.isReadOnly("missing"));
+    }
     @Test public void failsClosedOnHttpErrors() throws Exception {
         for (int code : new int[]{302,401,403,429,503}) {
             Fixture f = new Fixture();

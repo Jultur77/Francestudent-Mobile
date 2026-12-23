@@ -1,3 +1,11 @@
+### Nouveautés de la 1.6.4 : GitHub simplifié
+
+- Colle ton jeton une seule fois : GitHub est ensuite actif dans toutes tes discussions, sans rien activer.
+- Le bouton « Créer un jeton » ouvre directement la bonne page de GitHub.
+- L'assistant lit tes dépôts tout seul et enchaîne les étapes. Il n'y a plus de résultat à insérer à la main.
+- Une confirmation n'est demandée que pour les actions qui peuvent modifier quelque chose.
+- Les résultats lus sur GitHub sont envoyés à FranceStudent pour que l'assistant puisse répondre. Pour l'éviter, touche + puis GitHub.
+
 ### Nouveautés de la 1.6.3
 
 - Le niveau de réflexion se choisit en haut du chat, dans le menu du modèle. Il est enregistré tout de suite et s'affiche à côté du nom du modèle. Réservé aux modèles GPT.
@@ -6,11 +14,8 @@
 
 ### Corrections de la 1.6.2 : GitHub
 
-- Le contenu des fichiers lus sur GitHub s'affiche. Avant, seul un message de confirmation apparaissait.
+- Le contenu des fichiers lus sur GitHub est récupéré. Avant, seul un message de confirmation apparaissait.
 - Une coupure réseau ne fait plus passer GitHub pour déconnecté. L'application réessaie seule.
-- Le bouton d'autorisation apparaît même si l'assistant ajoute du texte, et ne disparaît plus quand la discussion est réaffichée ou régénérée.
-- Le mode GitHub reste actif jusqu'à ce que tu le retires, pour enchaîner plusieurs étapes.
-- Les erreurs expliquées par GitHub sont affichées et peuvent être transmises à l'assistant.
 - Une session GitHub expirée est rouverte automatiquement.
 - Fenêtres Android, logo et carte GitHub : marges, couleurs et textes corrigés.
 
@@ -20,7 +25,6 @@
 
 ### À savoir
 
-- Chaque action GitHub demande toujours une confirmation sur le téléphone.
 - France IDE (association par QR code) n'est plus présent dans la version Android.
 
 **Installation :** ouvrir `FranceStudent-Android.apk` par-dessus la version signée précédente, sans la désinstaller.

@@ -24,6 +24,7 @@ class GitHubMcpClient {
     private String session, version, scopes;
     private int sequence;
     private final Set<String> names = new HashSet<>();
+    private final Set<String> readOnly = new HashSet<>();
     /** True when the last tool call returned an error explained by GitHub. */
     boolean failed;
 
@@ -153,6 +154,7 @@ class GitHubMcpClient {
 
     JSONObject discover() throws Exception {
         names.clear();
+        readOnly.clear();
         JSONObject user = exchange(null);
         String login = user.getString("login");
         if (!login.matches("[A-Za-z0-9_-]{1,100}")) throw new Failure("PROTOCOL");
@@ -173,8 +175,9 @@ class GitHubMcpClient {
                 if (schema == null || !name.matches("[A-Za-z0-9_.-]{1,128}")
                         || !"object".equals(schema.optString("type", "object")) || !names.add(name)) continue;
                 JSONObject hints = tool.optJSONObject("annotations");
-                tools.put(new JSONObject().put("name", name).put("inputSchema", schema)
-                    .put("readOnly", hints != null && hints.optBoolean("readOnlyHint")));
+                boolean safe = hints != null && hints.optBoolean("readOnlyHint");
+                if (safe) readOnly.add(name);
+                tools.put(new JSONObject().put("name", name).put("inputSchema", schema).put("readOnly", safe));
             }
             cursor = page.isNull("nextCursor") ? "" : page.optString("nextCursor");
             if (!cursor.isEmpty() && (!cursors.add(cursor) || cursors.size() > 12)) throw new Failure("PROTOCOL");
@@ -187,6 +190,9 @@ class GitHubMcpClient {
         if (profile.toString().contains(token)) throw new Failure("PROTOCOL");
         return profile;
     }
+
+    /** Only an explicit declaration counts. A tool without annotation needs an approval. */
+    boolean isReadOnly(String name) { return readOnly.contains(name); }
 
     String invoke(String name, JSONObject arguments) throws Exception {
         failed = false;
