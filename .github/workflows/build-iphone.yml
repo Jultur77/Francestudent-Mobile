@@ -1,20 +1,8 @@
 name: Compiler FranceStudent pour SideStore
 
+# Lancement manuel uniquement : une fusion dans main ne publie plus de version iPhone.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'mobile/www/**'
-      - 'mobile/ios/**'
-      - 'mobile/package*.json'
-      - 'mobile/capacitor.config.json'
-      - 'mobile/scripts/copy-powerpoint.cjs'
-      - 'mobile/scripts/build-iphone.sh'
-      - 'mobile/scripts/verify-iphone.cjs'
-      - 'mobile/scripts/make-sidestore-source.cjs'
-      - 'mobile/test-*.cjs'
-      - '.github/workflows/build-iphone.yml'
 
 concurrency:
   group: sidestore-release
