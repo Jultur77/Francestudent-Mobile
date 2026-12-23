@@ -16,6 +16,7 @@ import org.json.JSONObject;
 /** Request-scoped Streamable HTTP. No endpoint, headers or token are provided by the model. */
 class GitHubMcpClient {
     static final String USER = "https://api.github.com/user";
+    static final String REPOS = "https://api.github.com/repos/";
     static final String MCP = "https://api.githubcopilot.com/mcp/";
     private static final String VERSION = "2025-11-25";
     private static final int LIMIT = 2 * 1024 * 1024;
@@ -44,9 +45,10 @@ class GitHubMcpClient {
         return (HttpURLConnection) new URL(endpoint).openConnection();
     }
 
-    private JSONObject exchange(JSONObject request) throws Exception {
-        boolean profile = request == null;
-        HttpURLConnection conn = open(profile ? USER : MCP);
+    // A null request is a plain GET on the GitHub REST API.
+    private JSONObject exchange(JSONObject request, String endpoint) throws Exception {
+        boolean rest = request == null;
+        HttpURLConnection conn = open(endpoint);
         try {
             conn.setInstanceFollowRedirects(false);
             conn.setUseCaches(false);
@@ -56,8 +58,8 @@ class GitHubMcpClient {
             conn.setRequestProperty("Authorization", "Bearer " + token);
             // An idle pooled socket closed by the server would fail the next POST.
             conn.setRequestProperty("Connection", "close");
-            conn.setRequestProperty("Accept", profile ? "application/vnd.github+json" : "application/json, text/event-stream");
-            if (!profile) {
+            conn.setRequestProperty("Accept", rest ? "application/vnd.github+json" : "application/json, text/event-stream");
+            if (!rest) {
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json");
                 if (version != null) conn.setRequestProperty("MCP-Protocol-Version", version);
@@ -73,21 +75,21 @@ class GitHubMcpClient {
                 throw new Failure("RATE");
             if (status == 403) throw new Failure("DENIED");
             // MCP: 404 with a session identifier means the server forgot the session.
-            if (status == 404 && !profile && session != null) throw new Failure("SESSION");
+            if (status == 404 && !rest && session != null) throw new Failure("SESSION");
             if (status >= 500) throw new Failure("SERVER");
             if (status < 200 || status >= 300) throw new Failure("HTTP");
-            if (profile) scopes = conn.getHeaderField("X-OAuth-Scopes");
-            else if ("initialize".equals(request.optString("method"))) {
+            if (USER.equals(endpoint)) scopes = conn.getHeaderField("X-OAuth-Scopes");
+            else if (!rest && "initialize".equals(request.optString("method"))) {
                 session = conn.getHeaderField("Mcp-Session-Id");
                 if (session != null && !session.matches("[!-~]{1,2048}")) throw new Failure("PROTOCOL");
             }
             // A notification has no reply. Any success status is an acknowledgement.
-            if (!profile && !request.has("id")) return null;
+            if (!rest && !request.has("id")) return null;
             String type = String.valueOf(conn.getContentType()).toLowerCase(Locale.ROOT);
-            boolean sse = !profile && type.startsWith("text/event-stream");
+            boolean sse = !rest && type.startsWith("text/event-stream");
             if (!sse && !type.startsWith("application/json") && !type.contains("+json")) throw new Failure("PROTOCOL");
             try (BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                return readReply(in, sse, profile ? -1 : request.getInt("id"));
+                return readReply(in, sse, rest ? -1 : request.getInt("id"));
             } catch (Failure error) {
                 if (error.detail != null && error.detail.contains(token)) throw new Failure(error.code);
                 throw error;
@@ -136,7 +138,7 @@ class GitHubMcpClient {
     private JSONObject rpc(String method, JSONObject params) throws Exception {
         JSONObject request = new JSONObject().put("jsonrpc", "2.0").put("method", method);
         if (params != null) request.put("id", ++sequence).put("params", params);
-        return exchange(request);
+        return exchange(request, MCP);
     }
 
     private void handshake() throws Exception {
@@ -155,7 +157,7 @@ class GitHubMcpClient {
     JSONObject discover() throws Exception {
         names.clear();
         readOnly.clear();
-        JSONObject user = exchange(null);
+        JSONObject user = exchange(null, USER);
         String login = user.getString("login");
         if (!login.matches("[A-Za-z0-9_-]{1,100}")) throw new Failure("PROTOCOL");
         handshake();
@@ -193,6 +195,47 @@ class GitHubMcpClient {
 
     /** Only an explicit declaration counts. A tool without annotation needs an approval. */
     boolean isReadOnly(String name) { return readOnly.contains(name); }
+
+    /**
+     * Short allowlist used once the user has enabled the option. Anything unknown,
+     * sensitive or impossible to check still needs an approval.
+     */
+    boolean canWriteWithoutAsking(String name, JSONObject args) {
+        if (!names.contains(name)) return false;
+        try {
+            switch (name) {
+                case "create_branch":
+                case "create_pull_request":
+                case "create_issue":
+                    return true;
+                case "issue_write":
+                    return "create".equals(args.optString("method"));
+                case "create_or_update_file":
+                    return ordinaryFile(args) && workingBranch(args);
+                case "push_files":
+                    JSONArray files = args.getJSONArray("files");
+                    for (int i = 0; i < files.length(); i++) if (!ordinaryFile(files.getJSONObject(i))) return false;
+                    return files.length() > 0 && workingBranch(args);
+                default:
+                    return false;
+            }
+        } catch (Exception unverified) { return false; }
+    }
+
+    // Workflows in .github can run with the secrets of the repository.
+    private static boolean ordinaryFile(JSONObject file) {
+        String path = file.optString("path").toLowerCase(Locale.ROOT);
+        return !path.trim().isEmpty() && !path.contains(".github") && !path.contains("..")
+            && !file.optBoolean("allow_symlink_write");
+    }
+
+    private boolean workingBranch(JSONObject args) throws Exception {
+        String owner = args.optString("owner"), repo = args.optString("repo"), branch = args.optString("branch");
+        if (!owner.matches("[A-Za-z0-9_-]{1,100}") || !repo.matches("[A-Za-z0-9_.-]{1,100}") || repo.matches("\\.+")) return false;
+        if (!branch.matches("\\S{1,250}") || branch.startsWith("refs/") || branch.startsWith("heads/")
+            || branch.equalsIgnoreCase("main") || branch.equalsIgnoreCase("master")) return false;
+        return !branch.equalsIgnoreCase(exchange(null, REPOS + owner + "/" + repo).getString("default_branch"));
+    }
 
     String invoke(String name, JSONObject arguments) throws Exception {
         failed = false;

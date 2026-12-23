@@ -35,6 +35,8 @@ public final class GitHubMcpPlugin extends Plugin {
     private volatile long generation;
     private volatile GitHubMcpClient client;
     private volatile String owner, login;
+    // Enabled only from a native dialog, stored next to the token it applies to.
+    private volatile boolean autoWrite;
     private AlertDialog dialog;
 
     private SecureValue vault() { return new SecureValue(getContext(), "github"); }
@@ -42,18 +44,21 @@ public final class GitHubMcpPlugin extends Plugin {
     private interface Task { JSObject run() throws Exception; }
     private void run(PluginCall call, Task task) {
         long ticket = generation;
-        worker.execute(() -> {
-            try {
-                if (ticket != generation) throw new GitHubMcpClient.Failure("CANCELLED");
-                JSObject result = task.run();
-                if (ticket != generation) throw new GitHubMcpClient.Failure("CANCELLED");
-                call.resolve(result);
-            } catch (GitHubMcpClient.Failure e) { call.reject(e.detail == null ? "GitHub" : e.detail, e.code); }
-            catch (SocketTimeoutException e) { call.reject("GitHub", "TIMEOUT"); }
-            catch (JSONException e) { call.reject("GitHub", "PROTOCOL"); }
-            catch (java.io.IOException e) { call.reject("GitHub", "NETWORK"); }
-            catch (Exception e) { call.reject("GitHub", "VAULT"); }
-        });
+        worker.execute(() -> perform(call, ticket, task));
+    }
+
+    // Worker thread only.
+    private void perform(PluginCall call, long ticket, Task task) {
+        try {
+            if (ticket != generation) throw new GitHubMcpClient.Failure("CANCELLED");
+            JSObject result = task.run();
+            if (ticket != generation) throw new GitHubMcpClient.Failure("CANCELLED");
+            call.resolve(result);
+        } catch (GitHubMcpClient.Failure e) { call.reject(e.detail == null ? "GitHub" : e.detail, e.code); }
+        catch (SocketTimeoutException e) { call.reject("GitHub", "TIMEOUT"); }
+        catch (JSONException e) { call.reject("GitHub", "PROTOCOL"); }
+        catch (java.io.IOException e) { call.reject("GitHub", "NETWORK"); }
+        catch (Exception e) { call.reject("GitHub", "VAULT"); }
     }
 
     private void save(String value) throws Exception {
@@ -65,14 +70,16 @@ public final class GitHubMcpPlugin extends Plugin {
         }
     }
 
-    private JSObject validate(String account, String token, boolean persist) throws Exception {
+    // A new token always starts with the option disabled.
+    private JSObject validate(String account, String token, boolean persist, boolean auto) throws Exception {
         GitHubMcpClient next = new GitHubMcpClient(token);
         JSONObject profile = next.discover();
         if (persist) save(new JSONObject().put("account", account).put("token", token).toString());
         owner = account;
         login = profile.getString("login");
+        autoWrite = auto;
         client = next;
-        return JSObject.fromJSONObject(profile);
+        return JSObject.fromJSONObject(profile.put("autoWrite", auto));
     }
 
     // A network failure keeps the working client. Only a refused token drops it.
@@ -83,9 +90,10 @@ public final class GitHubMcpPlugin extends Plugin {
             JSONObject credentials = saved == null ? null : new JSONObject(saved);
             if (credentials == null || !account.equals(credentials.getString("account"))) {
                 client = null;
+                autoWrite = false;
                 return new JSObject();
             }
-            try { return validate(account, credentials.getString("token"), false); }
+            try { return validate(account, credentials.getString("token"), false, credentials.optBoolean("autoWrite")); }
             catch (GitHubMcpClient.Failure error) {
                 if ("TOKEN".equals(error.code)) client = null;
                 throw error;
@@ -141,15 +149,47 @@ public final class GitHubMcpPlugin extends Plugin {
                 // A copied token often carries spaces or a line break.
                 String token = input.getText().toString().replaceAll("\\s+", "");
                 input.getText().clear();
-                run(call, () -> validate(account, token, true));
+                run(call, () -> validate(account, token, true, false));
             }, () -> input.getText().clear());
             // Replacing the listener keeps the dialog open while the browser creates the token.
             if (shown) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> openTokenPage());
         });
     }
 
+    // The page can ask for the option, but only a tap in this native dialog enables it.
+    @PluginMethod public void setAutoWrite(PluginCall call) {
+        String account = call.getString("account", "");
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        if (!enabled) autoWrite = false;
+        if (client == null || account.isEmpty() || !account.equals(owner)) { call.reject("GitHub", "ACCOUNT"); return; }
+        if (!enabled) {
+            run(call, () -> storeAutoWrite(account, false));
+            return;
+        }
+        getActivity().runOnUiThread(() -> show(call, new AlertDialog.Builder(getActivity())
+            .setTitle("Modifier sans me demander")
+            .setMessage("L’assistant pourra créer des branches, modifier des fichiers sur une branche de travail, ouvrir des issues et des pull requests sans te demander.\n\n"
+                + "Supprimer, fusionner, écrire dans la branche principale ou toucher au dossier .github demandera toujours ton accord.\n\n"
+                + "L’assistant peut se tromper ou suivre une consigne cachée dans un fichier. Limite ton jeton aux dépôts concernés."),
+            null, "Activer", () -> run(call, () -> storeAutoWrite(account, true)), () -> { }));
+    }
+
+    private JSObject storeAutoWrite(String account, boolean enabled) throws Exception {
+        if (!enabled) autoWrite = false;
+        String saved = vault().read();
+        JSONObject credentials = saved == null ? null : new JSONObject(saved);
+        if (client == null || credentials == null || !account.equals(owner) || !account.equals(credentials.getString("account")))
+            throw new GitHubMcpClient.Failure("ACCOUNT");
+        save(credentials.put("autoWrite", enabled).toString());
+        autoWrite = enabled;
+        JSObject result = new JSObject();
+        result.put("autoWrite", enabled);
+        return result;
+    }
+
     // Tools declared read-only by GitHub run directly. Everything else needs a native approval,
-    // decided here so that neither the page nor the model can skip it.
+    // unless the user enabled the option and the action is on the short list of the client.
+    // Decided here so that neither the page nor the model can skip it.
     @PluginMethod public void invoke(PluginCall call) {
         String account = call.getString("account", "");
         String name = call.getString("name", "");
@@ -163,6 +203,24 @@ public final class GitHubMcpPlugin extends Plugin {
             run(call, () -> execute(current, name, args));
             return;
         }
+        if (!autoWrite) {
+            approve(call, account, shownLogin, name, args);
+            return;
+        }
+        long ticket = generation;
+        worker.execute(() -> {
+            boolean allowed = current.canWriteWithoutAsking(name, args);
+            // After a disconnection, perform() only reports the cancellation.
+            if (ticket != generation || (allowed && autoWrite)) perform(call, ticket, () -> {
+                JSObject result = execute(current, name, args);
+                result.put("auto", true);
+                return result;
+            });
+            else approve(call, account, shownLogin, name, args);
+        });
+    }
+
+    private void approve(PluginCall call, String account, String shownLogin, String name, JSObject args) {
         getActivity().runOnUiThread(() -> {
             String preview;
             try { preview = args.toString(2); }
@@ -194,9 +252,11 @@ public final class GitHubMcpPlugin extends Plugin {
     @PluginMethod public void disconnect(PluginCall call) {
         generation++;
         client = null;
+        autoWrite = false;
         getActivity().runOnUiThread(() -> { if (dialog != null && dialog.isShowing()) dialog.cancel(); });
         run(call, () -> {
             client = null;
+            autoWrite = false;
             owner = login = null;
             vault().remove();
             return new JSObject();

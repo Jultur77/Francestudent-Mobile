@@ -1,3 +1,11 @@
+### Nouveauté de la 1.6.6 : modifier sur GitHub sans confirmation
+
+- Nouvelle option « Modifier sans me demander » dans Paramètres → MCP → GitHub. Elle est désactivée au départ et s'active dans une fenêtre Android.
+- Sans confirmation : créer une branche, modifier des fichiers sur une branche de travail, ouvrir une issue ou une pull request.
+- Toujours avec confirmation : supprimer, fusionner, écrire dans la branche principale, toucher au dossier .github et toutes les autres actions.
+- Chaque modification faite sans confirmation est indiquée dans la discussion.
+- Remplacer le jeton désactive l'option.
+
 ### Correction de la 1.6.5 : profil et connexion à GitHub
 
 - Ton compte est reconnu dès l'ouverture : l'application lit ton nom et ton e-mail dans ta connexion FranceStudent, sans dépendre d'une adresse qui ne répond plus.
