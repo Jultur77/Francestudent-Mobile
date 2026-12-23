@@ -1,19 +1,20 @@
+### Corrections de la 1.6.2 : GitHub
+
+- Le contenu des fichiers lus sur GitHub s'affiche. Avant, seul un message de confirmation apparaissait.
+- Une coupure réseau ne fait plus passer GitHub pour déconnecté. L'application réessaie seule.
+- Le bouton d'autorisation apparaît même si l'assistant ajoute du texte, et ne disparaît plus quand la discussion est réaffichée ou régénérée.
+- Le mode GitHub reste actif jusqu'à ce que tu le retires, pour enchaîner plusieurs étapes.
+- Les erreurs expliquées par GitHub sont affichées et peuvent être transmises à l'assistant.
+- Une session GitHub expirée est rouverte automatiquement.
+- Fenêtres Android, logo et carte GitHub : marges, couleurs et textes corrigés.
+
 ### Corrections de la 1.6.1
 
-- Le bandeau rouge « Le profil n'a pas encore répondu » n'apparaît plus à l'ouverture. L'application réessaie d'abord en silence, après 2, 5 puis 10 secondes.
-- Si le profil manque toujours, un seul message discret s'affiche. Aucun message si le compte est déjà connu sur le téléphone.
-- Le chargement tardif du profil ne redessine plus la discussion pendant une réponse.
-
-### Rappel de la 1.6.0
-
-- Nouvel accueil illustré, menu redessiné, recherche dans les discussions et filtre des épinglées.
-- Connexion GitHub par jeton, conservé dans le coffre sécurisé d'Android. Chaque action demande une confirmation.
-- Session FranceStudent chiffrée sur le téléphone et historique séparé par compte.
-- Partage de fichiers, aperçu PDF page par page et notifications de fin de réponse.
-- Une panne du serveur ne déconnecte plus le compte, et une discussion supprimée ne revient plus.
+- Le bandeau rouge « Le profil n'a pas encore répondu » n'apparaît plus à l'ouverture. L'application réessaie d'abord en silence.
 
 ### À savoir
 
+- Chaque action GitHub demande toujours une confirmation sur le téléphone.
 - France IDE (association par QR code) n'est plus présent dans la version Android.
 
 **Installation :** ouvrir `FranceStudent-Android.apk` par-dessus la version signée précédente, sans la désinstaller.

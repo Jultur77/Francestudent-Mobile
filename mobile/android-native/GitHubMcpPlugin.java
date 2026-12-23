@@ -7,6 +7,7 @@ import android.text.InputType;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import com.getcapacitor.JSObject;
@@ -22,6 +23,7 @@ import org.json.JSONObject;
 
 @CapacitorPlugin(name = "GitHubMcp")
 public final class GitHubMcpPlugin extends Plugin {
+    private static final int MAX_ARGUMENTS = 100000;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private volatile long generation;
     private volatile GitHubMcpClient client;
@@ -39,7 +41,7 @@ public final class GitHubMcpPlugin extends Plugin {
                 JSObject result = task.run();
                 if (ticket != generation) throw new GitHubMcpClient.Failure("CANCELLED");
                 call.resolve(result);
-            } catch (GitHubMcpClient.Failure e) { call.reject("GitHub", e.code); }
+            } catch (GitHubMcpClient.Failure e) { call.reject(e.detail == null ? "GitHub" : e.detail, e.code); }
             catch (SocketTimeoutException e) { call.reject("GitHub", "TIMEOUT"); }
             catch (JSONException e) { call.reject("GitHub", "PROTOCOL"); }
             catch (java.io.IOException e) { call.reject("GitHub", "NETWORK"); }
@@ -47,29 +49,48 @@ public final class GitHubMcpPlugin extends Plugin {
         });
     }
 
+    private void save(String value) throws Exception {
+        try { vault().write(value); }
+        catch (Exception staleKey) {
+            // An unusable Keystore entry would block every new connection.
+            vault().remove();
+            vault().write(value);
+        }
+    }
+
     private JSObject validate(String account, String token, boolean persist) throws Exception {
         GitHubMcpClient next = new GitHubMcpClient(token);
         JSONObject profile = next.discover();
-        if (persist) vault().write(new JSONObject().put("account", account).put("token", token).toString());
+        if (persist) save(new JSONObject().put("account", account).put("token", token).toString());
         owner = account;
         login = profile.getString("login");
         client = next;
         return JSObject.fromJSONObject(profile);
     }
 
+    // A network failure keeps the working client. Only a refused token drops it.
     @PluginMethod public void refresh(PluginCall call) {
         String account = call.getString("account", "");
         run(call, () -> {
-            client = null;
-            String saved = vault().read();
-            if (saved == null || account.isEmpty()) return new JSObject();
-            JSONObject credentials = new JSONObject(saved);
-            if (!account.equals(credentials.getString("account"))) return new JSObject();
-            return validate(account, credentials.getString("token"), false);
+            String saved = account.isEmpty() ? null : vault().read();
+            JSONObject credentials = saved == null ? null : new JSONObject(saved);
+            if (credentials == null || !account.equals(credentials.getString("account"))) {
+                client = null;
+                return new JSObject();
+            }
+            try { return validate(account, credentials.getString("token"), false); }
+            catch (GitHubMcpClient.Failure error) {
+                if ("TOKEN".equals(error.code)) client = null;
+                throw error;
+            }
         });
     }
 
-    private void show(PluginCall call, AlertDialog.Builder builder, View view, String action, Runnable positive) {
+    private int dp(int value) {
+        return Math.round(value * getContext().getResources().getDisplayMetrics().density);
+    }
+
+    private void show(PluginCall call, AlertDialog.Builder builder, View view, String action, Runnable positive, Runnable cleanup) {
         if (getActivity().isFinishing() || getActivity().isDestroyed() || (dialog != null && dialog.isShowing())) {
             call.reject("GitHub", "BUSY");
             return;
@@ -78,7 +99,7 @@ public final class GitHubMcpPlugin extends Plugin {
             .setOnCancelListener(d -> call.reject("GitHub", "CANCELLED"))
             .setPositiveButton(action, (d, which) -> positive.run()).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.setOnDismissListener(d -> { if (view instanceof EditText) ((EditText) view).getText().clear(); });
+        dialog.setOnDismissListener(d -> cleanup.run());
         dialog.show();
     }
 
@@ -87,20 +108,25 @@ public final class GitHubMcpPlugin extends Plugin {
         String account = call.getString("account", "");
         if (account.isEmpty()) { call.reject("GitHub", "ACCOUNT"); return; }
         getActivity().runOnUiThread(() -> {
-            EditText input = new EditText(getActivity());
+            AlertDialog.Builder builder = new AlertDialog.Builder(getActivity()).setTitle("Connecter GitHub")
+                .setMessage("Privilégie un jeton à durée limitée, en lecture seule sur les dépôts choisis. Le jeton reste chiffré sur cet appareil et ne sera envoyé qu’à GitHub.");
+            // The dialog context carries the right colours in light and dark mode.
+            EditText input = new EditText(builder.getContext());
             input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
             input.setHint("Jeton d’accès personnel GitHub");
             input.setSingleLine(true);
             input.setSaveEnabled(false);
             input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(520)});
             if (Build.VERSION.SDK_INT >= 26) input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-            AlertDialog.Builder builder = new AlertDialog.Builder(getActivity()).setTitle("Connecter GitHub")
-                .setMessage("Privilégie un jeton à durée limitée, en lecture seule sur les dépôts choisis. Le jeton reste chiffré sur cet appareil et ne sera envoyé qu’à GitHub.");
-            show(call, builder, input, "Se connecter", () -> {
-                String token = input.getText().toString().trim();
+            FrameLayout box = new FrameLayout(builder.getContext());
+            box.setPadding(dp(20), dp(8), dp(20), 0);
+            box.addView(input);
+            show(call, builder, box, "Se connecter", () -> {
+                // A copied token often carries spaces or a line break.
+                String token = input.getText().toString().replaceAll("\\s+", "");
                 input.getText().clear();
                 run(call, () -> validate(account, token, true));
-            });
+            }, () -> input.getText().clear());
         });
     }
 
@@ -108,30 +134,31 @@ public final class GitHubMcpPlugin extends Plugin {
         String account = call.getString("account", "");
         String name = call.getString("name", "");
         JSObject args = call.getObject("arguments");
-        GitHubMcpClient current = client;
-        if (current == null || !account.equals(owner) || args == null || !name.matches("[A-Za-z0-9_.-]{1,128}")
-                || args.toString().length() > 32768) {
-            call.reject("GitHub", "ACCOUNT");
-            return;
-        }
+        String shownLogin = login;
+        if (client == null || shownLogin == null || !account.equals(owner)) { call.reject("GitHub", "ACCOUNT"); return; }
+        if (args == null || !name.matches("[A-Za-z0-9_.-]{1,128}")) { call.reject("GitHub", "UNKNOWN_TOOL"); return; }
+        if (args.toString().length() > MAX_ARGUMENTS) { call.reject("GitHub", "ARGS"); return; }
         getActivity().runOnUiThread(() -> {
-            TextView detail = new TextView(getActivity());
-            detail.setPadding(42, 16, 42, 20);
-            detail.setTextIsSelectable(true);
             String preview;
             try { preview = args.toString(2); }
             catch (JSONException e) { call.reject("GitHub", "PROTOCOL"); return; }
-            detail.setText(name + "\n\n" + preview);
-            ScrollView scroll = new ScrollView(getActivity());
-            scroll.addView(detail);
-            AlertDialog.Builder builder = new AlertDialog.Builder(getActivity()).setTitle("GitHub · @" + login)
+            AlertDialog.Builder builder = new AlertDialog.Builder(getActivity()).setTitle("GitHub · @" + shownLogin)
                 .setMessage("Vérifie l’opération et tous ses paramètres. Elle peut modifier un dépôt. Le résultat restera sur ton téléphone jusqu’à ton choix de le partager.");
+            TextView detail = new TextView(builder.getContext());
+            detail.setPadding(dp(24), dp(8), dp(24), dp(12));
+            detail.setTextIsSelectable(true);
+            detail.setText(name + "\n\n" + preview);
+            ScrollView scroll = new ScrollView(builder.getContext());
+            scroll.addView(detail);
             show(call, builder, scroll, "Autoriser une fois", () -> run(call, () -> {
-                if (current != client || !account.equals(owner)) throw new GitHubMcpClient.Failure("ACCOUNT");
+                // A refresh may have replaced the client. Same accounts, same authorization.
+                GitHubMcpClient active = client;
+                if (active == null || !account.equals(owner) || !shownLogin.equals(login)) throw new GitHubMcpClient.Failure("ACCOUNT");
                 JSObject result = new JSObject();
-                result.put("text", current.invoke(name, args));
+                result.put("text", active.invoke(name, args));
+                result.put("failed", active.failed);
                 return result;
-            }));
+            }), () -> { });
         });
     }
 

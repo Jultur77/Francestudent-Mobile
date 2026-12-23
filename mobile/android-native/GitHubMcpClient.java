@@ -19,14 +19,19 @@ class GitHubMcpClient {
     static final String MCP = "https://api.githubcopilot.com/mcp/";
     private static final String VERSION = "2025-11-25";
     private static final int LIMIT = 2 * 1024 * 1024;
+    private static final int MAX_TOOLS = 300;
     private final String token;
     private String session, version, scopes;
     private int sequence;
     private final Set<String> names = new HashSet<>();
+    /** True when the last tool call returned an error explained by GitHub. */
+    boolean failed;
 
     static final class Failure extends IOException {
         final String code;
-        Failure(String code) { super(code); this.code = code; }
+        final String detail;
+        Failure(String code) { this(code, null); }
+        Failure(String code, String detail) { super(code); this.code = code; this.detail = detail; }
     }
 
     GitHubMcpClient(String token) throws Failure {
@@ -48,6 +53,8 @@ class GitHubMcpClient {
             conn.setReadTimeout(30000);
             conn.setRequestProperty("User-Agent", "FranceStudent-Android");
             conn.setRequestProperty("Authorization", "Bearer " + token);
+            // An idle pooled socket closed by the server would fail the next POST.
+            conn.setRequestProperty("Connection", "close");
             conn.setRequestProperty("Accept", profile ? "application/vnd.github+json" : "application/json, text/event-stream");
             if (!profile) {
                 conn.setRequestMethod("POST");
@@ -64,6 +71,8 @@ class GitHubMcpClient {
             if (status == 429 || (status == 403 && "0".equals(conn.getHeaderField("X-RateLimit-Remaining"))))
                 throw new Failure("RATE");
             if (status == 403) throw new Failure("DENIED");
+            // MCP: 404 with a session identifier means the server forgot the session.
+            if (status == 404 && !profile && session != null) throw new Failure("SESSION");
             if (status >= 500) throw new Failure("SERVER");
             if (status < 200 || status >= 300) throw new Failure("HTTP");
             if (profile) scopes = conn.getHeaderField("X-OAuth-Scopes");
@@ -71,15 +80,16 @@ class GitHubMcpClient {
                 session = conn.getHeaderField("Mcp-Session-Id");
                 if (session != null && !session.matches("[!-~]{1,2048}")) throw new Failure("PROTOCOL");
             }
-            if (!profile && !request.has("id")) {
-                if (status != 202 && status != 204) throw new Failure("PROTOCOL");
-                return null;
-            }
+            // A notification has no reply. Any success status is an acknowledgement.
+            if (!profile && !request.has("id")) return null;
             String type = String.valueOf(conn.getContentType()).toLowerCase(Locale.ROOT);
             boolean sse = !profile && type.startsWith("text/event-stream");
             if (!sse && !type.startsWith("application/json") && !type.contains("+json")) throw new Failure("PROTOCOL");
             try (BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                 return readReply(in, sse, profile ? -1 : request.getInt("id"));
+            } catch (Failure error) {
+                if (error.detail != null && error.detail.contains(token)) throw new Failure(error.code);
+                throw error;
             }
         } finally { conn.disconnect(); }
     }
@@ -106,8 +116,13 @@ class GitHubMcpClient {
                     JSONObject reply = new JSONObject(raw);
                     if (id < 0) return reply;
                     if (!"2.0".equals(reply.optString("jsonrpc"))) throw new Failure("PROTOCOL");
-                    if (reply.optInt("id", -1) == id) {
-                        if (reply.has("error")) throw new Failure("RPC");
+                    // A server request may reuse the same number. Only a reply has no method.
+                    if (!reply.has("method") && reply.optInt("id", -1) == id) {
+                        if (reply.has("error")) {
+                            JSONObject error = reply.optJSONObject("error");
+                            String detail = error == null ? "" : error.optString("message");
+                            throw new Failure("RPC", detail.isEmpty() ? null : detail);
+                        }
                         return reply.getJSONObject("result");
                     }
                 }
@@ -123,11 +138,9 @@ class GitHubMcpClient {
         return exchange(request);
     }
 
-    JSONObject discover() throws Exception {
-        names.clear();
-        JSONObject user = exchange(null);
-        String login = user.getString("login");
-        if (!login.matches("[A-Za-z0-9_-]{1,100}")) throw new Failure("PROTOCOL");
+    private void handshake() throws Exception {
+        session = null;
+        version = null;
         JSONObject hello = rpc("initialize", new JSONObject().put("protocolVersion", VERSION)
             .put("capabilities", new JSONObject())
             .put("clientInfo", new JSONObject().put("name","francestudent-android").put("version","1.0")));
@@ -136,6 +149,14 @@ class GitHubMcpClient {
             throw new Failure("VERSION");
         if (hello.getJSONObject("capabilities").optJSONObject("tools") == null) throw new Failure("NO_TOOLS");
         rpc("notifications/initialized", null);
+    }
+
+    JSONObject discover() throws Exception {
+        names.clear();
+        JSONObject user = exchange(null);
+        String login = user.getString("login");
+        if (!login.matches("[A-Za-z0-9_-]{1,100}")) throw new Failure("PROTOCOL");
+        handshake();
         JSONArray tools = new JSONArray();
         Set<String> cursors = new HashSet<>();
         String cursor = "";
@@ -144,13 +165,16 @@ class GitHubMcpClient {
             if (!cursor.isEmpty()) params.put("cursor", cursor);
             JSONObject page = rpc("tools/list", params);
             JSONArray chunk = page.getJSONArray("tools");
-            for (int i = 0; i < chunk.length(); i++) {
-                JSONObject tool = chunk.getJSONObject(i);
-                String name = tool.getString("name");
-                JSONObject schema = tool.getJSONObject("inputSchema");
-                if (!name.matches("[A-Za-z0-9_.-]{1,128}") || !"object".equals(schema.optString("type"))
-                        || !names.add(name) || names.size() > 300) throw new Failure("PROTOCOL");
-                tools.put(new JSONObject().put("name", name).put("inputSchema", schema));
+            for (int i = 0; i < chunk.length() && names.size() < MAX_TOOLS; i++) {
+                // One unusual tool must not make the whole connection fail.
+                JSONObject tool = chunk.optJSONObject(i);
+                JSONObject schema = tool == null ? null : tool.optJSONObject("inputSchema");
+                String name = tool == null ? "" : tool.optString("name");
+                if (schema == null || !name.matches("[A-Za-z0-9_.-]{1,128}")
+                        || !"object".equals(schema.optString("type", "object")) || !names.add(name)) continue;
+                JSONObject hints = tool.optJSONObject("annotations");
+                tools.put(new JSONObject().put("name", name).put("inputSchema", schema)
+                    .put("readOnly", hints != null && hints.optBoolean("readOnlyHint")));
             }
             cursor = page.isNull("nextCursor") ? "" : page.optString("nextCursor");
             if (!cursor.isEmpty() && (!cursors.add(cursor) || cursors.size() > 12)) throw new Failure("PROTOCOL");
@@ -165,18 +189,45 @@ class GitHubMcpClient {
     }
 
     String invoke(String name, JSONObject arguments) throws Exception {
+        failed = false;
         if (!names.contains(name)) throw new Failure("UNKNOWN_TOOL");
-        JSONObject answer = rpc("tools/call", new JSONObject().put("name", name).put("arguments", arguments));
-        if (answer.optBoolean("isError")) throw new Failure("TOOL");
-        JSONArray content = answer.getJSONArray("content");
-        StringBuilder text = new StringBuilder();
-        for (int i = 0; i < content.length(); i++) {
-            JSONObject block = content.getJSONObject(i);
-            if ("text".equals(block.optString("type"))) text.append(block.getString("text")).append('\n');
+        JSONObject call = new JSONObject().put("name", name).put("arguments", arguments);
+        JSONObject answer;
+        try {
+            answer = rpc("tools/call", call);
+        } catch (Failure error) {
+            // The server rejected an expired session before running anything: one new
+            // session is safe. No other failure is ever replayed.
+            if (!"SESSION".equals(error.code)) throw error;
+            handshake();
+            answer = rpc("tools/call", call);
         }
-        if (text.length() == 0 && answer.has("structuredContent")) text.append(answer.get("structuredContent"));
-        if (text.length() == 0) throw new Failure("NO_TEXT");
-        if (text.indexOf(token) >= 0) throw new Failure("PROTOCOL");
+        failed = answer.optBoolean("isError");
+        String text = readContent(answer);
+        if (text.isEmpty() && failed) throw new Failure("TOOL");
+        if (text.isEmpty()) text = "Opération terminée. GitHub n’a renvoyé aucun texte.";
+        if (text.contains(token)) throw new Failure("PROTOCOL");
+        return text;
+    }
+
+    // GitHub returns file contents as an embedded resource, next to a short text.
+    static String readContent(JSONObject answer) {
+        StringBuilder text = new StringBuilder();
+        JSONArray content = answer.optJSONArray("content");
+        for (int i = 0; content != null && i < content.length(); i++) {
+            JSONObject block = content.optJSONObject(i);
+            if (block == null) continue;
+            String type = block.optString("type");
+            if ("text".equals(type)) text.append(block.optString("text")).append('\n');
+            else if ("resource".equals(type)) {
+                JSONObject resource = block.optJSONObject("resource");
+                if (resource == null) continue;
+                if (resource.has("text")) text.append(resource.optString("text")).append('\n');
+                else text.append("[Fichier binaire non affiché : ").append(resource.optString("uri")).append("]\n");
+            } else if ("resource_link".equals(type)) text.append(block.optString("uri")).append('\n');
+            else text.append("[Contenu non affiché : ").append(type).append("]\n");
+        }
+        if (text.toString().trim().isEmpty() && answer.has("structuredContent")) text.append(answer.opt("structuredContent"));
         return text.toString().trim();
     }
 }

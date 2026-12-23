@@ -238,6 +238,7 @@ async function scenario(browser, width, height, colorScheme) {
   await page.waitForSelector("#github-test:visible");
   assert.equal(await page.textContent("#github-identity"),"@demo");
   assert.match(await page.textContent("#github-connect-status"), /1 outil ·/);
+  for (const selector of ["#github-connect","#github-refresh","#github-test","#github-disconnect"]) await inside(selector);
   await click("#github-test");
   await page.waitForFunction(()=>document.querySelector("#github-connect-status").textContent.includes("get_me"));
   await click("#settings-close");
@@ -261,7 +262,7 @@ async function scenario(browser, width, height, colorScheme) {
     streamChat=async (_conversation,text,_images,onDelta)=>{
       window.sentRequest = text;
       const fence = String.fromCharCode(96).repeat(3);
-      const answer = fence+'github-mcp\n{"name":"get_me","arguments":{}}\n'+fence;
+      const answer = 'Voici ma proposition :\n\n'+fence+'github-mcp\n{"name":"get_me","arguments":{}}\n'+fence;
       onDelta(answer);
       return answer;
     };
@@ -271,13 +272,24 @@ async function scenario(browser, width, height, colorScheme) {
   await page.waitForSelector("#messages .github-review");
   assert.match(await page.evaluate(()=>window.sentRequest), /get_me/);
   assert.equal(await page.evaluate(()=>window.invocations.length),1);
-  assert.equal(await page.locator("#github-draft").isVisible(),false);
+  // Le mode reste actif pour répondre à une question ou enchaîner.
+  assert.equal(await page.locator("#github-draft").isVisible(),true);
   assert.equal(await page.locator("#messages .file-card").count(),0);
+  // Un réaffichage (synchronisation, retour dans l'application) garde un seul bouton.
+  await page.waitForFunction(()=>!busy);
+  await page.evaluate(()=>renderMessages());
+  assert.equal(await page.locator("#messages .github-review").count(),1);
+  await inside("#messages .github-review");
   await click(".github-review");
   await page.waitForSelector("#github-result[open]");
   assert.equal(await page.inputValue("#prompt"),"");
   await click("#github-share");
   assert.match(await page.inputValue("#prompt"), /résultat local/);
+  await page.evaluate(()=>renderMessages());
+  assert.equal(await page.textContent("#messages .github-review"),"Appel terminé");
+  assert.equal(await page.locator("#messages .github-review").isDisabled(),true);
+  await click("#github-draft");
+  assert.equal(await page.locator("#github-draft").isVisible(),false);
   assert.deepEqual(await page.evaluate(()=>window.invocations.map(call=>call.name)),["get_me","get_me"]);
   assert.equal(await page.evaluate(()=>currentConversation().messages.length),2);
   const beforeReload = await ideas();

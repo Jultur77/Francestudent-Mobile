@@ -59,6 +59,11 @@ public class GitHubMcpClientTest {
             rpc(1, hello);
             reply(202, "");
         }
+        void ready() throws Exception {
+            start(HELLO);
+            rpc(2, "{\"tools\":[" + TOOL + "]}");
+            discover();
+        }
     }
 
     @Test public void discoversPagesAndExecutesOnlyListedTools() throws Exception {
@@ -66,6 +71,7 @@ public class GitHubMcpClientTest {
         f.start(HELLO);
         f.rpc(2, "{\"tools\":[],\"nextCursor\":\"abc\"}");
         f.reply(200,"data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\r\n\r\n"
+            + "data: {\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}\n\n"
             + "data: {\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"tools\":[" + TOOL + "]}}\n\n");
         JSONObject profile = f.discover();
         assertEquals(1, profile.getJSONArray("tools").length());
@@ -105,16 +111,56 @@ public class GitHubMcpClientTest {
             assertThrows(Exception.class,bad::discover);
         }
     }
-    @Test public void toolFailureOrTimeoutNeverRetries() throws Exception {
+    @Test public void oneInvalidToolDoesNotBreakTheConnection() throws Exception {
         Fixture f = new Fixture();
         f.start(HELLO);
-        f.rpc(2,"{\"tools\":[" + TOOL + "]}");
-        f.discover();
+        f.rpc(2, "{\"tools\":[{\"name\":\"nom invalide\",\"inputSchema\":{}}," + TOOL + "," + TOOL + "]}");
+        assertEquals(1, f.discover().getJSONArray("tools").length());
+    }
+    @Test public void toolFailureOrTimeoutNeverRetries() throws Exception {
+        Fixture f = new Fixture();
+        f.ready();
         f.rpc(3,"{\"isError\":true}");
         assertEquals("TOOL",assertThrows(GitHubMcpClient.Failure.class,()->f.invoke("get_me",new JSONObject())).code);
         f.reply(200,"");
         f.remaining.getFirst().timeout = true;
         assertThrows(SocketTimeoutException.class, () -> f.invoke("get_me",new JSONObject()));
         assertEquals(6, f.sent.size());
+    }
+    @Test public void returnsFileContentsFromEmbeddedResources() throws Exception {
+        Fixture f = new Fixture();
+        f.ready();
+        f.rpc(3, "{\"content\":[{\"type\":\"text\",\"text\":\"downloaded\"},"
+            + "{\"type\":\"resource\",\"resource\":{\"uri\":\"repo://a\",\"text\":\"contenu du fichier\"}}]}");
+        assertEquals("downloaded\ncontenu du fichier", f.invoke("get_me", new JSONObject()));
+        assertFalse(f.failed);
+    }
+    @Test public void keepsTheExplanationsGivenByGithub() throws Exception {
+        Fixture f = new Fixture();
+        f.ready();
+        f.rpc(3, "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"Not Found\"}]}");
+        assertEquals("Not Found", f.invoke("get_me", new JSONObject()));
+        assertTrue(f.failed);
+        f.reply(200, "{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32602,\"message\":\"missing owner\"}}");
+        GitHubMcpClient.Failure error = assertThrows(GitHubMcpClient.Failure.class, () -> f.invoke("get_me", new JSONObject()));
+        assertEquals("RPC", error.code);
+        assertEquals("missing owner", error.detail);
+    }
+    @Test public void reopensAnExpiredSessionOnce() throws Exception {
+        Fixture f = new Fixture();
+        f.ready();
+        f.reply(404, "");
+        f.rpc(4, HELLO);
+        f.reply(202, "");
+        f.rpc(5, "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}");
+        assertEquals("ok", f.invoke("get_me", new JSONObject()));
+        assertEquals(8, f.sent.size());
+        assertNull(f.sent.get(5).getRequestProperty("Mcp-Session-Id"));
+        f.reply(404, "");
+        f.rpc(7, HELLO);
+        f.reply(202, "");
+        f.reply(404, "");
+        assertEquals("SESSION", assertThrows(GitHubMcpClient.Failure.class, () -> f.invoke("get_me", new JSONObject())).code);
+        assertEquals(12, f.sent.size());
     }
 }
