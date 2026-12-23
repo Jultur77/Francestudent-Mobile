@@ -110,9 +110,37 @@ jobs:
           done
           adb get-state | grep -qx device || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          # Une fenêtre système (« System UI ne répond pas », verrouillage) garde le focus
+          # et bloque les dialogues testés. Un plantage de l'application fait toujours échouer les tests.
+          adb shell settings put global hide_error_dialogs 1
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global "$scale" 0
+          done
+          adb shell svc power stayon true
           adb shell input keyevent 82
+          adb shell wm dismiss-keyguard || true
+          # boot_completed arrive avant la fin réelle du démarrage : attendre l'écran d'accueil, stable.
+          focus=""
+          stable=0
+          for attempt in {1..45}; do
+            focus=$(adb shell dumpsys window 2>/dev/null | grep mCurrentFocus || true)
+            case "$focus" in
+              *[Ll]auncher*) stable=$((stable + 1)) ;;
+              *) stable=0; adb shell input keyevent 3 || true ;;
+            esac
+            if [ "$stable" -ge 5 ]; then break; fi
+            sleep 2
+          done
+          echo "Fenêtre active avant les tests : $focus"
           cd android
-          ./gradlew :app:connectedDebugAndroidTest --no-daemon
+          if ! ./gradlew :app:connectedDebugAndroidTest --no-daemon; then
+            echo "::group::Diagnostic de l'émulateur"
+            adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' || true
+            adb logcat -d -b events 2>/dev/null | grep -E 'am_anr|am_crash' || true
+            adb logcat -d -b crash 2>/dev/null | tail -60 || true
+            echo "::endgroup::"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: FranceStudent-Android-debug
