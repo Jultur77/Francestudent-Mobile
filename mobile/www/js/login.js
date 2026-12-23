@@ -8,20 +8,50 @@ function showLogin(message) {
   error.classList.toggle("hidden", !message);
 }
 
+// Après ces essais rapides, app.js continue de réessayer toutes les 20 secondes.
+const PROFILE_QUICK_RETRIES = [2000, 5000, 10000];
 let profileRetryPending = false;
 let profileRetryInProgress = false;
+let profileFailures = 0;
+let profileNoticeShown = false;
+let profileRetryTimer = null;
+
+function scheduleProfileRetry() {
+  clearTimeout(profileRetryTimer);
+  const delay = PROFILE_QUICK_RETRIES[profileFailures - 1];
+  if (delay) profileRetryTimer = setTimeout(retryPendingProfile, delay);
+}
+
+// Un profil lent n'empêche pas de discuter : rester silencieux pendant les
+// essais rapides, puis prévenir une seule fois, sans alerte rouge. Si le compte
+// est déjà connu sur ce téléphone, il n'y a rien à signaler.
+function noteProfileFailure() {
+  profileFailures++;
+  if (profileFailures > PROFILE_QUICK_RETRIES.length && !profileNoticeShown && !store.profile?.email) {
+    profileNoticeShown = true;
+    showToast("Ton profil met du temps à charger. Tu peux continuer à discuter.");
+  }
+  scheduleProfileRetry();
+}
 
 async function retryPendingProfile() {
   if (!profileRetryPending || profileRetryInProgress || !store.session) return;
+  // Ne pas redessiner la discussion pendant une réponse.
+  if (busy) return scheduleProfileRetry();
   profileRetryInProgress = true;
   try {
     if (await loadProfile()) {
       profileRetryPending = false;
+      profileFailures = 0;
+      clearTimeout(profileRetryTimer);
       renderHistory();
-      renderMessages();
-      showToast("Ton compte est chargé. Tes discussions sont à jour.");
+      if (!busy) renderMessages();
+      if (profileNoticeShown) showToast("Ton compte est chargé. Tes discussions sont à jour.");
+      profileNoticeShown = false;
       syncConversationsFromServer();
       if (onAndroid()) githubAction("refresh");
+    } else if (profileRetryPending) {
+      noteProfileFailure();
     }
   } catch (error) {
     console.warn("Impossible de recharger le profil FranceStudent.", error);
@@ -45,6 +75,9 @@ async function showApp() {
   // request must not turn a successful authentication into a login failure.
   const profileReady = await loadProfile();
   profileRetryPending = !profileReady;
+  profileFailures = 0;
+  profileNoticeShown = false;
+  clearTimeout(profileRetryTimer);
   if (!profileReady && !store.profile?.email) {
     // Do not show the previous account's local conversations while the new
     // account identity is still unknown. A successful retry selects its own history.
@@ -56,9 +89,7 @@ async function showApp() {
   if (!restoring) { renderHistory(); renderMessages(); }
   updateSendButton();
   renderProfile();
-  if (!profileReady) {
-    showToast("Le profil n’a pas encore répondu. L’application réessaie automatiquement.", true);
-  }
+  if (!profileReady) noteProfileFailure();
   if (profileReady && onAndroid()) {
     githubAction("refresh");
     await openReplyNotification();
