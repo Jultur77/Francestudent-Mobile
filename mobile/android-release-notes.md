@@ -1,3 +1,10 @@
+### Correction de la 1.6.8 : affichage pendant l'utilisation de GitHub
+
+- Les échanges techniques avec GitHub n'apparaissent plus comme des messages que tu aurais envoyés, même après une synchronisation ou en rouvrant la discussion.
+- Pendant le travail, une seule ligne animée indique l'étape en cours, par exemple « Lecture de README.md… ».
+- Ensuite, un résumé comme « GitHub · 3 actions » s'ouvre pour voir le détail. Les modifications restent toujours visibles.
+- Le code technique préparé par l'assistant ne défile plus à l'écran.
+
 ### Correction de la 1.6.7 : jeton GitHub refusé
 
 - Le texte collé est mieux nettoyé : caractères invisibles, guillemets, mot « Bearer » ou jeton collé deux fois.
