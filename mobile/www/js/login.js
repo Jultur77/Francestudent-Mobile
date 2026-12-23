@@ -16,6 +16,47 @@ let profileFailures = 0;
 let profileNoticeShown = false;
 let profileRetryTimer = null;
 
+// Contenu du jeton d'accès (JWT). Il vient du serveur de connexion et ne sert
+// ici qu'à savoir quel compte est ouvert : c'est l'API qui vérifie sa signature.
+function tokenClaims(token) {
+  try {
+    const part = String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(part), c => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+}
+
+async function loadProfileFromToken() {
+  const session = store.session;
+  try {
+    const claims = tokenClaims(await getAccessToken());
+    const found = typeof claims?.email === "string" ? claims.email.trim() : "";
+    if (!found || session !== store.session) return false;
+    // Garder l'écriture déjà connue : le jeton GitHub du téléphone y est associé.
+    const known = store.profile?.email || "";
+    const same = known.toLowerCase() === found.toLowerCase();
+    const email = same ? known : found;
+    if (!same) store.avatar = "";
+    await selectAccountHistory(email);
+    if (session !== store.session) return false;
+    store.profile = { name: String(claims.name || (same && store.profile.name) || ""), email };
+    saveStore();
+    renderProfile();
+    return true;
+  } catch (error) {
+    console.warn("Identité absente du jeton :", error && error.message);
+    return false;
+  }
+}
+
+// GET /user/me ne figure plus dans la spécification de l'API : l'application
+// restait sans profil malgré une connexion valide. Il ne sert plus que de secours.
+async function loadAccount() {
+  return await loadProfileFromToken() || await loadProfile();
+}
+
 function scheduleProfileRetry() {
   clearTimeout(profileRetryTimer);
   const delay = PROFILE_QUICK_RETRIES[profileFailures - 1];
@@ -40,7 +81,7 @@ async function retryPendingProfile() {
   if (busy) return scheduleProfileRetry();
   profileRetryInProgress = true;
   try {
-    if (await loadProfile()) {
+    if (await loadAccount()) {
       profileRetryPending = false;
       profileFailures = 0;
       clearTimeout(profileRetryTimer);
@@ -71,9 +112,9 @@ async function showApp() {
     $("startup-screen")?.remove();
   }
 
-  // The caller has already obtained a valid API token. A failed /user/me
-  // request must not turn a successful authentication into a login failure.
-  const profileReady = await loadProfile();
+  // The caller has already obtained a valid API token. A failed profile
+  // lookup must not turn a successful authentication into a login failure.
+  const profileReady = await loadAccount();
   profileRetryPending = !profileReady;
   profileFailures = 0;
   profileNoticeShown = false;
@@ -171,18 +212,18 @@ function createLoginSession() {
         url: target.toString(),
         method,
         data,
- headers: {
-   "User-Agent": USER_AGENT,
+        headers: {
+          "User-Agent": USER_AGENT,
           Accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
-   "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
-   Referer: referer || ORIGIN + "/",
+          "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+          Referer: referer || ORIGIN + "/",
           ...(cookie ? { Cookie: cookie } : {}),
-   ...headers
+          ...headers
         },
         responseType: "text",
         disableRedirects: true,
- connectTimeout: LOGIN_TIMEOUT_MS,
- readTimeout: LOGIN_TIMEOUT_MS
+        connectTimeout: LOGIN_TIMEOUT_MS,
+        readTimeout: LOGIN_TIMEOUT_MS
       });
     } catch (error) {
       throw new Error("Réseau indisponible : " + (error && error.message ? error.message : error));
@@ -255,8 +296,8 @@ function parseForms(doc, baseUrl) {
       })),
       buttons: [...form.querySelectorAll("button")].map(button => ({
         name: button.getAttribute("name") || "",
- value: button.getAttribute("value") || "",
- type: (button.getAttribute("type") || "submit").toLowerCase(),
+        value: button.getAttribute("value") || "",
+        type: (button.getAttribute("type") || "submit").toLowerCase(),
         label: button.textContent.replace(/\s+/g, " ").trim()
       }))
     };
@@ -354,15 +395,15 @@ async function loginWithPassword(email, password) {
 
     if (loginForm) {
       if (submitted) {
- const alert = doc.querySelector(".alert-danger, .alert-error, .login-error, .errorbox");
+        const alert = doc.querySelector(".alert-danger, .alert-error, .login-error, .errorbox");
         const detail = alert ? alert.textContent.replace(/\s+/g, " ").trim().slice(0, 200) : "";
- throw authError("Identifiants refusés" + (detail ? " : " + detail : "."));
+        throw authError("Identifiants refusés" + (detail ? " : " + detail : "."));
       }
       if (doc.querySelector(".g-recaptcha, .h-captcha, .cf-turnstile")) {
         throw authError("La page de connexion demande un captcha. Termine la connexion sur le site FranceStudent.");
       }
       if (loginForm.form.method !== "POST" || new URL(loginForm.form.action).origin !== new URL(response.url).origin)
- throw authError("Formulaire de connexion non pris en charge.");
+        throw authError("Formulaire de connexion non pris en charge.");
       submitted = true;
       response = await submitForm(session, loginForm.form, buildLoginBody(loginForm, email, password), response.url, stop);
       continue;

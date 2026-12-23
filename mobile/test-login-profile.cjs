@@ -22,6 +22,7 @@ const elements = {
 const calls = [];
 const delays = [];
 const toasts = () => calls.filter(call=>Array.isArray(call) && call[0]==="toast");
+const jwt = claims => "entete." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".signature";
 const store = {
   session:"verified-session",
   profile:null,
@@ -30,6 +31,15 @@ const store = {
 const context = vm.createContext({
   store,
   busy:false,
+  atob, TextDecoder,
+  // Jeton illisible au départ : le profil dépend alors de /user/me.
+  accessToken:"jeton-opaque",
+  getAccessToken:async()=>context.accessToken,
+  selectAccountHistory:async email=>{
+    calls.push(["history",email]);
+    store.conversations=[{id:"chat-" + email}];
+  },
+  saveStore:()=>calls.push("saveStore"),
   setTimeout:(callback,delay)=>{ delays.push(delay); return delays.length; },
   clearTimeout:()=>{},
   $:id=>elements[id],
@@ -61,7 +71,7 @@ vm.runInContext(loginCode, context);
 (async()=>{
   await context.showApp();
 
-  // A valid session must enter the app even when /user/me temporarily fails.
+  // A valid session must enter the app even when the profile lookup fails.
   assert.equal(elements["login-screen"].classList.contains("hidden"), true);
   assert.equal(elements.app.classList.contains("hidden"), false);
   assert.deepEqual(store.conversations, []);
@@ -105,7 +115,43 @@ vm.runInContext(loginCode, context);
   context.profileCanLoad = true;
   await context.retryPendingProfile();
   assert.equal(toasts().length, 2);
-  console.log("OK : la connexion reste accessible si /user/me échoue, sans alerte rouge, et l’historique est isolé puis rechargé.");
+
+  // /user/me absent de l'API : le jeton de connexion suffit à identifier le
+  // compte, donc à débloquer GitHub.
+  context.profileCanLoad = false;
+  store.profile = null;
+  calls.length = 0;
+  context.accessToken = jwt({email:"elodie@example.test", name:"Élodie Noël"});
+  await context.showApp();
+  assert.equal(context.profileState().pending, false);
+  assert.equal(store.profile.email, "elodie@example.test");
+  assert.equal(store.profile.name, "Élodie Noël", "Les accents sont conservés");
+  assert.ok(!calls.includes("loadProfile"), "Aucune requête inutile");
+  assert.ok(!calls.includes("isolateHistory"));
+  assert.ok(calls.includes("githubAction"));
+  assert.deepEqual(store.conversations, [{id:"chat-elodie@example.test"}]);
+
+  // Même compte écrit autrement : l'adresse associée au jeton GitHub ne change pas.
+  store.avatar = "photo";
+  context.accessToken = jwt({email:"Elodie@Example.test"});
+  assert.equal(await context.loadAccount(), true);
+  assert.equal(store.profile.email, "elodie@example.test");
+  assert.equal(store.profile.name, "Élodie Noël");
+  assert.equal(store.avatar, "photo");
+
+  // Autre compte : la photo du précédent n'est pas reprise.
+  context.accessToken = jwt({email:"autre@example.test", name:"Autre"});
+  assert.equal(await context.loadAccount(), true);
+  assert.equal(store.profile.email, "autre@example.test");
+  assert.equal(store.avatar, "");
+
+  // Jeton sans e-mail ou connexion coupée : échec propre, sans changer de compte.
+  context.accessToken = jwt({name:"Sans adresse"});
+  assert.equal(await context.loadAccount(), false);
+  context.getAccessToken = async()=>{ throw new Error("Réseau indisponible"); };
+  assert.equal(await context.loadAccount(), false);
+  assert.equal(store.profile.email, "autre@example.test");
+  console.log("OK : compte identifié par le jeton de connexion, secours par /user/me, aucun blocage ni alerte rouge en cas d’échec, historique isolé puis rechargé.");
 })().catch(error=>{
   console.error(error);
   process.exitCode=1;

@@ -1,3 +1,8 @@
+### Correction de la 1.6.5 : profil et connexion à GitHub
+
+- Ton compte est reconnu dès l'ouverture : l'application lit ton nom et ton e-mail dans ta connexion FranceStudent, sans dépendre d'une adresse qui ne répond plus.
+- Le message « Ton profil FranceStudent n'est pas encore chargé » ne bloque plus la connexion à GitHub.
+
 ### Nouveautés de la 1.6.4 : GitHub simplifié
 
 - Colle ton jeton une seule fois : GitHub est ensuite actif dans toutes tes discussions, sans rien activer.
