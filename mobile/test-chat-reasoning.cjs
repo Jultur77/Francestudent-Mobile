@@ -53,15 +53,27 @@ async function reasoning() {
 }
 
 function githubKeepsImagesOut() {
+  const prompt = {value: ""};
   const ctx = vm.createContext({
-    localStorage: {getItem: () => "{}"}, document: {addEventListener() {}},
+    localStorage: {getItem: () => "{}"},
+    document: {addEventListener() {}, getElementById: id => id === "prompt" ? prompt : null},
     window: {addEventListener() {}}, console, setTimeout, clearTimeout, URL
   });
   const run = code => vm.runInContext(code, ctx);
   for (const name of ["core", "stream", "github"]) run(source(name));
-  run("store.profile = {email:'a'}; Object.assign(githubState, {draft:true, account:'a', profile:{login:'x', tools:[]}})");
+  run("store.profile = {email:'a'}; Object.assign(githubState, {draft:true, force:true, account:'a', profile:{login:'x', tools:[]}})");
   assert.equal(run("needsPreviousImage('Remplace cette image')"), true);
-  assert.equal(run("needsPreviousImage(githubPrompt('Remplace cette image'))"), false);
+  assert.equal(run("needsPreviousImage(githubPrompt('Remplace cette image'))"), false, "GitHub activé à la main : aucune image jointe");
+
+  // Mode automatique : seule une demande qui parle de GitHub écarte l'image.
+  run("githubState.force = false");
+  const request = "Remplace cette image dans le README de mon dépôt";
+  prompt.value = request;
+  assert.equal(run("needsPreviousImage(" + JSON.stringify(request) + ")"), true);
+  assert.equal(run("needsPreviousImage(githubPrompt(" + JSON.stringify(request) + "))"), false, "Demande GitHub : aucune image jointe");
+  prompt.value = "Remplace cette image";
+  assert.equal(run("githubPrompt('Remplace cette image')"), "Remplace cette image");
+  assert.equal(run("needsPreviousImage(githubPrompt('Remplace cette image'))"), true, "Une retouche d'image reste possible quand GitHub est connecté");
 }
 
 (async () => {
