@@ -7,12 +7,19 @@ import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.junit.Assert.*;
 
 import android.content.Context;
+import android.os.Build;
 import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -34,6 +41,44 @@ public class AndroidSmokeTest {
             SystemClock.sleep(300);
         }
         fail("WebView did not reach expected state: " + expression);
+    }
+
+    private static int bottomMargin(View webView) {
+        return ((ViewGroup.MarginLayoutParams) webView.getLayoutParams()).bottomMargin;
+    }
+
+    @Test public void keepsTheMessageFieldAboveTheKeyboard() throws Exception {
+        Assume.assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM);
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
+            evaluate(app, "$('login-screen').classList.add('hidden'); $('app').classList.remove('hidden');" +
+                "window.fullHeight = innerHeight; true");
+            int[] closedMargin = new int[1];
+            int[] keyboard = new int[1];
+            // WebView asks for fresh insets whenever its size changes. Add the simulated keyboard
+            // to every dispatch, as the system does while a real one is open.
+            app.onActivity(activity -> {
+                View webView = activity.getBridge().getWebView();
+                closedMargin[0] = bottomMargin(webView);
+                keyboard[0] = webView.getHeight() / 2;
+                ViewCompat.setOnApplyWindowInsetsListener((View) webView.getParent(), (view, insets) ->
+                    new WindowInsetsCompat.Builder(insets)
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard[0]))
+                        .build());
+                ViewCompat.requestApplyInsets(webView);
+            });
+            waitFor(app, "innerHeight < fullHeight * 0.7 && $('prompt').getBoundingClientRect().height > 0 " +
+                "&& $('prompt').getBoundingClientRect().bottom <= innerHeight");
+            app.onActivity(activity -> {
+                View webView = activity.getBridge().getWebView();
+                assertEquals("Room for the keyboard", keyboard[0], bottomMargin(webView));
+                ViewCompat.setOnApplyWindowInsetsListener((View) webView.getParent(), null);
+                ViewCompat.requestApplyInsets(webView);
+            });
+            waitFor(app, "innerHeight > fullHeight * 0.9");
+            app.onActivity(activity -> assertEquals("Original margin once closed", closedMargin[0],
+                bottomMargin(activity.getBridge().getWebView())));
+        }
     }
 
     @Test public void opensLoginAndForgetsTheOldGithubToken() throws Exception {

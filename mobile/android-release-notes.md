@@ -1,3 +1,7 @@
+### Correction de la 1.6.10 : clavier
+
+- Sur Android 15 et plus récent, le clavier ne cache plus l'endroit où tu écris : la zone de saisie remonte juste au-dessus.
+
 ### Nouveauté de la 1.6.9 : GitHub par les serveurs de ton compte
 
 - Plus aucun jeton à coller sur le téléphone. L'assistant utilise les serveurs MCP activés sur ton compte FranceStudent, par exemple « fscode-github ».

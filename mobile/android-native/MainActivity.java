@@ -9,6 +9,9 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import com.getcapacitor.WebViewListener;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -22,6 +25,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         forgetOldGithubToken();
         if (getBridge() == null) return;
+        keepPageAboveKeyboard(getBridge().getWebView());
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getBridge().addWebViewListener(new WebViewListener() {
                 @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
@@ -41,6 +45,22 @@ public class MainActivity extends BridgeActivity {
                         if (!"true".equals(handled) && !isFinishing()) moveTaskToBack(true);
                     });
             }
+        });
+    }
+
+    // Android 15 draws edge to edge and ignores adjustResize. Capacitor 7 then only makes
+    // room for the system bars, so the keyboard covers the message field. This listener
+    // replaces Capacitor's. Older versions still resize the window themselves.
+    private static void keepPageAboveKeyboard(WebView webView) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return;
+        ViewCompat.setOnApplyWindowInsetsListener(webView, (view, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets keyboard = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
+            // The keyboard height already includes the navigation bar.
+            margins.setMargins(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard.bottom));
+            view.setLayoutParams(margins);
+            return WindowInsetsCompat.CONSUMED;
         });
     }
 
