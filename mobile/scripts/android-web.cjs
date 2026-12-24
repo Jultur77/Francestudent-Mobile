@@ -2,10 +2,17 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
+const CANVAS_SCRIPT = '<script src="js/canvas.js"></script>';
+
 // Both clients share www/. Only change the generated Android copy.
 function androidIndex(html) {
-  return html.replace("<title>FranceStudent Chat</title>", "<title>FranceStudent</title>")
+  const page = html.replace("<title>FranceStudent Chat</title>", "<title>FranceStudent</title>")
     .replace(/^[ \t]*<(?:link|script)\b[^>]*\bdata-platform="ios"[^>]*>(?:<\/script>)?[ \t]*\r?\n?/gm, "");
+  if (page.includes(CANVAS_SCRIPT)) return page;
+  // The canvas is Android only and must load after every script it extends.
+  const end = page.lastIndexOf("</body>");
+  if (end < 0) throw new Error("index.html : balise </body> introuvable.");
+  return page.slice(0, end) + CANVAS_SCRIPT + "\n" + page.slice(end);
 }
 
 function prepareAndroidAssets(publicDir) {

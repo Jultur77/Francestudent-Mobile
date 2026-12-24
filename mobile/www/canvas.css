@@ -1,0 +1,93 @@
+/* FranceStudent : canvas (code et aperçu interactif). Chargé par js/canvas.js sur Android. */
+.canvas-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--app-top);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  height: var(--app-height);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--bg);
+  color: var(--text);
+  outline: none;
+}
+/* Le message temporaire passe au-dessus du canvas sans bloquer les boutons qu'il recouvre. */
+body > .app-toast { z-index: 10050; pointer-events: none; }
+
+.canvas-top { flex: none; padding: 6px 8px 0; }
+.canvas-head, .canvas-bar, .canvas-tools { display: flex; align-items: center; min-width: 0; }
+.canvas-head { gap: 2px; }
+.canvas-bar { justify-content: space-between; gap: 6px; margin-top: 4px; }
+/* Les boutons gardent leur place : sur un écran étroit, seuls les onglets se resserrent. */
+.canvas-tools { flex: none; }
+.canvas-name { flex: 1; min-width: 0; padding: 0 6px; }
+.canvas-name strong, .canvas-name span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-name strong { font-size: 1.02rem; font-weight: 680; line-height: 1.3; letter-spacing: -.02em; }
+.canvas-name span { color: var(--muted); font-size: .82rem; line-height: 1.35; }
+.canvas-panel.is-working .canvas-name span { color: var(--brand); }
+
+.canvas-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  color: var(--text);
+}
+.canvas-tools .canvas-btn { width: 40px; }
+.canvas-btn:active { background: var(--hover); }
+.canvas-btn:disabled { opacity: .35; }
+
+.canvas-tabs { display: flex; flex: 0 1 220px; min-width: 0; padding: 3px; border-radius: 14px; background: var(--hover); }
+.canvas-tabs button { flex: 1; min-width: 0; min-height: 44px; padding: 0 6px; border-radius: 11px; color: var(--muted); font-size: .9rem; font-weight: 620; }
+.canvas-tabs button[aria-selected="true"] { background: var(--surface); color: var(--brand); box-shadow: var(--shadow-1); }
+.canvas-tabs button:disabled { opacity: .45; }
+@media (max-width: 359px) {
+  .canvas-tabs button { padding: 0 2px; }
+}
+
+.canvas-view { position: relative; flex: 1; min-height: 0; margin: 8px; overflow: hidden; border: 1px solid var(--border); border-radius: 16px; background: #fff; }
+#canvas-preview, #canvas-code { position: absolute; inset: 0; }
+#canvas-preview iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; color-scheme: light; }
+#canvas-code { margin: 0; padding: 14px; overflow: auto; overscroll-behavior: contain; background: #13223b; color: #f2f6ff; font: .82rem/1.55 ui-monospace, Consolas, monospace; -webkit-user-select: text; user-select: text; }
+#canvas-code code { font: inherit; white-space: pre; }
+
+.canvas-problem { display: flex; flex: none; align-items: center; gap: 10px; margin: 0 8px 8px; padding: 6px 6px 6px 14px; border: 1px solid var(--error); border-radius: 14px; background: var(--surface); }
+.canvas-problem span { display: -webkit-box; flex: 1; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--error); font-size: .86rem; line-height: 1.35; overflow-wrap: anywhere; }
+.canvas-problem button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 11px; background: var(--tint); color: var(--brand); font-size: .9rem; font-weight: 650; }
+
+.canvas-form { display: flex; flex: none; gap: 4px; margin: 0 8px 8px; padding: 5px; border: 1px solid var(--border); border-radius: 21px; background: var(--surface); }
+.canvas-form:focus-within { border-color: var(--brand); }
+.canvas-form input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 0; outline: none; background: transparent; color: var(--text); font-size: 1rem; }
+.canvas-form input::placeholder { color: var(--muted); opacity: 1; }
+#canvas-send { border-radius: 16px; background: var(--brand); color: var(--on-accent); }
+.is-working #canvas-send { background: #b4243c; color: #fff; }
+
+/* Plein écran : seul l'aperçu reste, avec un bouton pour revenir. */
+.canvas-panel.is-full :is(.canvas-top, .canvas-form, .canvas-problem) { display: none; }
+.canvas-panel.is-full .canvas-view { margin: 0; border: 0; border-radius: 0; }
+#canvas-exit { position: absolute; top: calc(6px + env(safe-area-inset-top)); right: calc(6px + env(safe-area-inset-right)); background: #152341b3; color: #fff; }
+
+/* Téléphone couché : une seule rangée de commandes, pour laisser la place au jeu. */
+@media (max-height: 520px) and (min-width: 560px) {
+  .canvas-top { display: flex; align-items: center; gap: 8px; }
+  .canvas-head { flex: 1; }
+  .canvas-bar { flex: none; margin: 0; }
+  .canvas-tabs { flex-basis: 170px; }
+  .canvas-view { margin-block: 5px; }
+  .canvas-form { margin-bottom: 5px; padding: 2px; }
+}
+
+/* Carte affichée dans la discussion à la place du code. */
+.canvas-card { display: flex; align-items: center; gap: 13px; width: min(100%, 440px); min-height: 68px; margin: 12px 0; padding: 11px 14px 11px 11px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-1); color: var(--text); text-align: left; }
+.canvas-card:active { background: var(--hover); }
+.canvas-card-icon { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 13px; background: var(--tint); color: var(--brand); }
+.canvas-card-text { display: grid; flex: 1; min-width: 0; line-height: 1.4; }
+.canvas-card-text strong { overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-card-text span { color: var(--muted); font-size: .87rem; }
+.canvas-card.is-writing .canvas-card-icon { animation: canvas-writing 1.3s ease-in-out infinite; }
+.bubble.streaming > .canvas-card:last-child::after { display: none; }
+@keyframes canvas-writing { 50% { opacity: .45; } }
