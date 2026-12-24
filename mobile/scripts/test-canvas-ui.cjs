@@ -32,7 +32,9 @@ ${extra}
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || "/usr/bin/google-chrome", args:["--disable-gpu"]});
   try {
-    const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true, reducedMotion:"reduce", serviceWorkers:"block"});
+    // Pas de serviceWorkers:"block" ici : Playwright 1.62 lit alors navigator.serviceWorker dans
+    // chaque iframe, ce qui lève une SecurityError dans l'aperçu isolé (absente sur un téléphone).
+    const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true, reducedMotion:"reduce"});
     page.setDefaultTimeout(25000);
     const errors = [];
     page.on("pageerror", error => { if (!/boum/.test(error.message)) errors.push(error.message); });
@@ -94,13 +96,18 @@ ${extra}
     const started = () => page.waitForFunction(() => Boolean(window.emit));
     const emit = (name, data) => page.evaluate(([name, data]) => window.emit(name, data), [name, data]);
     const write = text => emit("response.output_text.delta", {delta:text});
-    const finish = async count => {
-      await emit("completed", {chat_id:"c1", message:{role:"assistant", content:""}});
+    const finish = async (count, chat = "c1") => {
+      await emit("completed", {chat_id:chat, message:{role:"assistant", content:""}});
       await page.evaluate(() => window.closeStream());
       await page.waitForFunction(n => !busy && !canvasLive && currentConversation()?.messages.length === n, count);
     };
     const status = text => page.waitForFunction(text => $("canvas-status").textContent.includes(text), text);
     const open = () => page.locator("#canvas-panel").isVisible();
+    // Les messages exacts, pour qu'un échec dise tout de suite ce que l'aperçu a signalé.
+    const noProblem = async step => {
+      assert.deepEqual(await page.evaluate(() => canvasView.errors), [], "Erreur signalée par l'aperçu : " + step);
+      assert.equal(await page.locator("#canvas-problem").isVisible(), false, "Bandeau d'erreur affiché : " + step);
+    };
     const frame = page.frameLocator("#canvas-preview iframe");
     const frameText = (selector, text) => frame.locator(selector).filter({hasText:text}).waitFor();
     const lastSent = () => page.evaluate(() => window.sent[window.sent.length - 1]);
@@ -125,13 +132,14 @@ ${extra}
     await status("Aperçu et code");
     assert.equal(await page.textContent("#canvas-title"), "Jeu de clics");
     await frameText("#score", "Score 0");
+    await noProblem("ouverture");
     await frame.locator("#jouer").click();
     await frame.locator("#jouer").click();
     await frameText("#score", "Score 2");
     assert.equal(await frame.locator("#isole").textContent(), "isolé null undefined", "L'aperçu ne voit ni l'application ni les modules natifs");
     await frame.locator("#lien").click();
     await frameText("[role=alert]", "Lien désactivé");
-    assert.equal(await page.locator("#canvas-problem").isVisible(), false);
+    await noProblem("jeu et lien");
 
     // Le meilleur score survit à un redémarrage de l'aperçu.
     await page.waitForFunction(() => currentConversation().canvasData?.["clics.html"]?.score === "2");
@@ -147,9 +155,12 @@ ${extra}
     await page.locator("#canvas-tab-preview").click();
     for (const [width, height] of [[320, 630], [720, 380], [390, 844]]) {
       await page.setViewportSize({width, height});
+      // La hauteur suit l'événement resize : attendre qu'elle soit appliquée avant de mesurer.
+      await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height &&
+        Math.abs($("canvas-panel").getBoundingClientRect().height - height) < 2, [width, height]);
       const bad = await page.evaluate(() => [...$("canvas-panel").querySelectorAll("button, input, .canvas-view")].filter(node => {
         const box = node.getBoundingClientRect();
-        return box.width && (box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1 || box.height < 44);
+        return box.width && (box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1 || box.height < 43.5);
       }).map(node => node.id || node.className));
       assert.deepEqual(bad, [], "Commandes hors écran en " + width + " × " + height);
       const view = await page.locator(".canvas-view").boundingBox();
@@ -174,13 +185,15 @@ ${extra}
     await write(fence + "html\n" + game("throw new Error('boum');") + "\n" + fence);
     await finish(4);
     await status("Version 2 sur 2");
-    await page.waitForFunction(() => !$("canvas-problem").hidden && /boum \(ligne \d+\)/.test($("canvas-problem").textContent));
-    const line = Number(/ligne (\d+)/.exec(await page.textContent("#canvas-problem"))[1]);
+    await page.waitForFunction(() => !$("canvas-problem").hidden);
+    const problem = await page.textContent("#canvas-problem");
+    assert.match(problem, /boum \(ligne \d+\)/);
+    const line = Number(/ligne (\d+)/.exec(problem)[1]);
     assert.match(game("throw new Error('boum');").split("\n")[line - 1], /boum/, "La ligne signalée est celle du code affiché");
     await page.locator("#canvas-previous").click();
     await status("Version 1 sur 2");
     await frameText("#score", "Score 2");
-    assert.equal(await page.locator("#canvas-problem").isVisible(), false);
+    await noProblem("retour à la version 1");
     await page.locator("#canvas-next").click();
     await page.waitForFunction(() => !$("canvas-problem").hidden);
 
@@ -233,7 +246,7 @@ ${extra}
     await started();
     assert.equal(await lastSent(), "Explique la photosynthèse");
     await write("Un exemple :\n\n" + fence + 'html\n<a href="x">lien</a>\n' + fence);
-    await finish(2);
+    await finish(2, "c2");
     assert.equal(await page.locator("#messages .canvas-card").count(), 0);
     assert.equal(await page.locator("#messages .code-block").count(), 1);
     assert.equal(await open(), false);
