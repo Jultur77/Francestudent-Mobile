@@ -25,7 +25,7 @@ chmod +x gradlew
 
 - `npm test` lance les suites `test-*.cjs` et renvoie un code d’échec si l’une d’elles échoue.
 - `npm run test:ui` utilise Chrome à l’emplacement `/usr/bin/google-chrome`. Définir `CHROME_PATH` si le navigateur se trouve ailleurs. Les requêtes et les modules natifs sont remplacés par des réponses de test.
-- Les tests JVM du client MCP utilisent des réponses HTTP préparées. Les tests instrumentés s’exécutent sur Android et attendent une installation sans session. Ne pas utiliser un téléphone contenant un compte personnel.
+- Les tests instrumentés s’exécutent sur Android et attendent une installation sans session. Ne pas utiliser un téléphone contenant un compte personnel.
 - Le fichier compilé est `android/app/build/outputs/apk/debug/app-debug.apk`. Vérifier sa signature avec `apksigner verify --verbose` et son manifeste avec `aapt2 dump badging`.
 
 ## Connexion et confidentialité
@@ -34,16 +34,17 @@ L’application suit la connexion FranceStudent par e-mail et mot de passe. Le j
 
 L’historique local utilise une clé IndexedDB par adresse de compte. La déconnexion retire les identifiants mais conserve l’historique local pour la prochaine connexion au même compte. Cette séparation ne chiffre pas les discussions ni les pièces jointes.
 
-## Connecter GitHub
+## Utiliser GitHub
 
-1. Dans **Paramètres → MCP**, toucher **Connecter GitHub**.
-2. Saisir le jeton personnel dans la fenêtre Android. Choisir si possible un jeton à granularité fine, avec expiration, limité aux dépôts nécessaires. Commencer en lecture seule et ajouter les droits d’écriture uniquement pour les opérations voulues. Ne jamais coller le jeton dans un message.
-3. Vérifier le nom du compte, les outils découverts et les droits signalés. Les droits détaillés ne sont pas toujours fournis par GitHub. **Tester la connexion** apparaît quand le serveur annonce `get_me`. **Actualiser** relit le profil et les outils.
-4. Dans une discussion, toucher **+ → GitHub** pour le prochain message. Une proposition de l’assistant contient l’outil et ses paramètres. Vérifier le compte, le dépôt, la branche et le contenu avant de toucher **Autoriser une fois**. Refuser toute action inattendue.
-5. Le résultat texte s’ouvre localement. Le bouton d’insertion ajoute au plus 24 000 caractères dans le brouillon. Relire et retirer toute donnée privée avant l’envoi à FranceStudent. Une erreur de transport après une écriture exige de vérifier l’état du dépôt avant toute nouvelle tentative.
-6. **Déconnecter** supprime le jeton de cette installation. Pour l’invalider sur tous les appareils, le révoquer également dans GitHub.
+Depuis la 1.6.9, l’application ne contient plus de client GitHub et ne demande plus de jeton. GitHub passe par les [serveurs MCP](https://modelcontextprotocol.io) enregistrés sur le compte FranceStudent, comme `fscode-github`. Cette section remplace la partie GitHub du [rapport Android](ANDROID-VALIDATION.md), qui décrit l’ancien module.
 
-Le module Android consulte uniquement le profil GitHub et le [serveur MCP distant de GitHub](https://github.com/github/github-mcp-server#remote-github-mcp-server). Il utilise le [transport HTTP du protocole MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Les autres serveurs de l’onglet MCP sont gérés par l’API FranceStudent. Les secrets fournis à ces serveurs suivent le circuit du service FranceStudent. Utiliser exclusivement la carte GitHub pour un jeton GitHub.
+1. Dans **Paramètres → MCP**, vérifier que le serveur GitHub est présent et activé. **Tester la connexion** confirme qu’il répond. Un serveur relié à un ordinateur exige que celui-ci soit allumé.
+2. Dans une nouvelle discussion, écrire la demande normalement, par exemple « Lis le README de mon dépôt ». L’application n’ajoute rien au message.
+3. Pendant le travail, une ligne indique l’étape en cours. Ensuite, un résumé s’ouvre pour voir le détail. Les modifications, les échecs et les actions interrompues restent signalés.
+
+Les appels sont faits par le serveur FranceStudent. L’application n’affiche aucune demande d’accord : les droits donnés au serveur MCP sont la seule limite. Donner à son jeton les droits minimaux, sur les seuls dépôts nécessaires, et le désactiver quand il ne sert pas. Un serveur réglé sur « Confirmer chaque appel » n’est pas pris en charge : la demande est signalée, mais l’application ne peut pas y répondre.
+
+Le code se trouve dans `www/js/github.js`. Il lit les événements `response.mcp_call.*` et `response.output_item.*` du flux. Le contenu lu par les outils est écarté avant la recherche de sources et d’images. À la première ouverture, `MainActivity` efface l’ancien jeton GitHub du téléphone.
 
 ## Réponses, fichiers et notifications
 

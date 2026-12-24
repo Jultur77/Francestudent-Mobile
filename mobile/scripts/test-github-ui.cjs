@@ -1,6 +1,6 @@
 "use strict";
 
-// Étapes GitHub dans Chromium, avec la vraie interface et des services simulés.
+// Étapes GitHub dans Chromium : vraie interface, vrai lecteur de flux, serveur simulé.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -27,19 +27,12 @@ const root = path.resolve(__dirname, "../www");
     await page.addInitScript(() => {
       window.Capacitor = {getPlatform:() => "android", isNativePlatform:() => true, Plugins:{
         SessionVault:{read:async () => ({})},
-        ReplyNotifications:{addListener:() => ({remove:async () => {}})},
-        GitHubMcp:{
-          refresh:async () => ({}),
-          connect:async () => ({login:"demo", version:"2025-11-25", tools:[
-            {name:"get_file_contents", inputSchema:{type:"object"}, readOnly:true},
-            {name:"create_or_update_file", inputSchema:{type:"object"}, readOnly:false}]}),
-          invoke:async () => ({text:"contenu externe"})
-        }
+        ReplyNotifications:{addListener:() => ({remove:async () => {}})}
       }};
     });
     await page.goto("https://localhost/");
     await page.waitForSelector("#login-screen:not(.hidden)");
-    await page.evaluate(async () => {
+    await page.evaluate(() => {
       store.profile = {name:"Camille", email:"demo@example.org"};
       agents = [{id:-1002, name:"FranceStudent", available:true}];
       store.agentId = -1002;
@@ -49,74 +42,140 @@ const root = path.resolve(__dirname, "../www");
       $("login-screen").classList.add("hidden");
       $("app").classList.remove("hidden");
       renderProfile(); renderMessages(); renderModels(); renderHistory(); updateSendButton();
-      window.hold = () => { window.gate = new Promise(resolve => { window.release = resolve; }); };
-      streamChat = async (_conversation, text, _images, onDelta) => {
-        if (text.startsWith("Mode GitHub pour cette demande. Résultat")) {
-          await window.gate;
-          onDelta("C’est fait.");
-          return "C’est fait.";
+      const encoder = new TextEncoder();
+      const reply = value => ({ok:true, status:200, json:async () => value, text:async () => JSON.stringify(value)});
+      window.sent = [];
+      window.serverMessages = [];
+      apiFetch = async (path, options = {}) => {
+        if (path === "/chats/stream") {
+          window.sent.push(JSON.parse(options.body).initialContent);
+          const queue = [];
+          let wake = () => {};
+          const push = value => { queue.push(value); wake(); };
+          window.emit = (name, data) => push(encoder.encode("event: " + name + "\ndata: " + JSON.stringify(data) + "\n\n"));
+          window.closeStream = () => { window.emit = null; push(null); };
+          return {ok:true, status:200, body:{getReader:() => ({
+            async read() {
+              while (!queue.length) await new Promise(resolve => { wake = resolve; });
+              const value = queue.shift();
+              return value ? {value, done:false} : {done:true};
+            },
+            async cancel() {}
+          })}};
         }
-        const fence = String.fromCharCode(96).repeat(3);
-        const write = text.includes("Demande : Modifie");
-        const start = fence + "github-mcp\n" + JSON.stringify(write
-          ? {name:"create_or_update_file", arguments:{owner:"demo", repo:"site", branch:"essai", path:"notes.txt", content:"CONTENU".repeat(1500)}}
-          : {name:"get_file_contents", arguments:{owner:"demo", repo:"site", path:"README.md"}});
-        if (write) { onDelta(start); await window.gate; }
-        onDelta(start + "\n" + fence);
-        return start + "\n" + fence;
+        if (path.startsWith("/chats?")) return reply({chats:[]});
+        if (path === "/chats/c1") return reply({chatMessages:window.serverMessages});
+        return reply({});
       };
-      await githubAction("connect");
     });
     const visible = () => page.evaluate(() => $("messages").innerText);
     const users = () => page.locator("#messages .message.user:visible .bubble").allTextContents();
-    const send = async text => { await page.fill("#prompt", text); await page.locator("#send").click(); };
-    const settled = count => page.waitForFunction(n => !busy && !githubState.activity && currentConversation()?.messages.length === n, count);
-    const technical = /github-mcp|Résultat GitHub|Mode GitHub|contenu externe|CONTENU|"arguments"/;
+    const send = async text => {
+      await page.fill("#prompt", text);
+      await page.locator("#send").click();
+      await page.waitForFunction(() => Boolean(window.emit));
+    };
+    const emit = (name, data) => page.evaluate(([name, data]) => window.emit(name, data), [name, data]);
+    const active = text => page.waitForFunction(text => document.querySelector(".github-trace.is-active")?.textContent.includes(text), text);
+    const settled = count => page.waitForFunction(n => !busy && !mcpLive && currentConversation()?.messages.length === n, count);
+    const call = (id, name, args, extra) => ({chat_id:"c1", item:{id, type:"mcp_call", server_label:"fscode-github", name, arguments:args, ...extra}});
+    const technical = /CONTENU|piege|image_generation|"owner"|github-mcp|Mode GitHub/;
 
-    // Lecture : une seule ligne animée pendant le travail, aucun faux message.
-    await page.evaluate(() => window.hold());
+    // Lecture : une ligne animée, puis un résumé. Rien n'est ajouté au message envoyé.
     await send("Lis le README de mon dépôt");
-    await page.waitForFunction(() => document.querySelector(".github-trace.is-active")?.textContent.includes("Analyse du résultat"));
-    assert.deepEqual(await users(), ["Lis le README de mon dépôt"]);
-    assert.equal(await page.locator("#messages .message.assistant:visible").count(), 1, "Seule la ligne d'étape est affichée");
-    assert.doesNotMatch(await visible(), technical);
-    await page.evaluate(() => window.release());
-    await settled(4);
-    assert.equal(await page.locator(".github-trace.is-active").count(), 0);
+    await emit("response.output_item.added", call("m1", "get_file_contents", ""));
+    await emit("response.mcp_call_arguments.done", {item_id:"m1", arguments:JSON.stringify({owner:"demo", repo:"site", path:"README.md"})});
+    await active("Lecture de README.md");
+    assert.equal(await page.locator("#messages .typing-indicator").isVisible(), false, "Un seul point animé");
+    await emit("response.mcp_call.completed", {item_id:"m1"});
+    await emit("response.output_item.done", call("m1", "get_file_contents", "{}", {output:"image_generation_call https://exemple.org/piege"}));
+    await active("Analyse du résultat");
+    assert.equal(await page.locator(".fs-imggen, .sources-container").count(), 0, "Le fichier lu ne crée ni image ni source");
+    await emit("response.output_text.delta", {delta:"C’est fait."});
+    await page.waitForFunction(() => !document.querySelector(".github-trace.is-active") && $("messages").innerText.includes("C’est fait."));
+    await emit("completed", {message:{id:"a1", role:"assistant", content:"C’est fait.", parts:[{type:"mcp_call", output:"x", url:"https://exemple.org/piege"}]}});
+    await page.evaluate(() => window.closeStream());
+    await settled(2);
+    assert.deepEqual(await page.evaluate(() => window.sent), ["Lis le README de mon dépôt"]);
+    assert.equal(await page.evaluate(() => currentConversation().messages[1].sources), undefined);
     assert.match(await visible(), /GitHub · 1 action/);
-    assert.match(await visible(), /C’est fait\./);
     assert.doesNotMatch(await visible(), /Lecture de README\.md/);
     await page.locator(".github-trace-title").click();
     assert.match(await visible(), /Lecture de README\.md/);
     const box = await page.locator(".github-trace-title").boundingBox();
     assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= 391);
 
-    // Modification longue : le JSON reste caché, la modification reste visible ensuite.
-    await page.evaluate(() => window.hold());
+    // Modification après un début de texte : le texte reste visible, l'étape s'affiche dessous.
     await send("Modifie notes.txt dans mon dépôt");
-    await page.waitForSelector("#messages .github-call.is-open:visible");
-    assert.doesNotMatch(await visible(), technical);
-    await page.evaluate(() => window.release());
-    await settled(8);
-    assert.match(await visible(), /Modification de notes\.txt · demo\/site · essai/);
+    await emit("response.output_text.delta", {delta:"Je prépare."});
+    await emit("response.output_item.added", call("m2", "fscode-github_create_or_update_file",
+      JSON.stringify({owner:"demo", repo:"site", branch:"essai", path:"notes.txt", content:"CONTENU".repeat(500)})));
+    await active("Modification de notes.txt · demo/site · essai");
+    await page.waitForFunction(() => document.querySelector(".github-trace.is-active").previousElementSibling.textContent.includes("Je prépare."));
+    await emit("response.output_item.done", call("m2", "fscode-github_create_or_update_file", ""));
+    await emit("response.output_item.added", call("m3", "list_commits", "{}"));
+    await emit("response.output_item.done", call("m3", "list_commits", "{}", {error:{message:"refus"}}));
+    await emit("completed", {message:{id:"a2", role:"assistant", content:"Je prépare."}});
+    await page.evaluate(() => window.closeStream());
+    await settled(4);
+    assert.match(await visible(), /GitHub · 2 actions · 1 échec/);
+    assert.match(await visible(), /Modification de notes\.txt · demo\/site · essai/, "Une modification reste visible");
     assert.doesNotMatch(await visible(), technical);
 
-    // Synchronisation : le serveur renvoie les textes techniques complets.
+    // Arrêt pendant une modification : ne pas laisser croire qu'elle a réussi ou échoué.
+    await send("Prépare une branche dans mon dépôt");
+    await emit("response.output_item.added", call("m4", "create_branch", JSON.stringify({owner:"demo", repo:"site", branch:"essai2"})));
+    await active("Création de la branche essai2");
+    await page.locator("#send").click();
+    await page.evaluate(() => window.closeStream());
+    await settled(6);
+    assert.match(await visible(), /Création de la branche essai2 · demo\/site · résultat inconnu/);
+
+    // Synchronisation : les messages du serveur remplacent les autres, les étapes restent.
+    await page.evaluate(async () => {
+      window.serverMessages = currentConversation().messages.map((message, index) => ({
+        id:"s" + index, role:message.role, content:message.content, createdAt:new Date(1700000000000 + index * 1000).toISOString(),
+        parts:[{type:"mcp_call", output:"x", url:"https://exemple.org/piege"}]
+      }));
+      await loadConversationFromServer(currentConversation());
+    });
+    assert.equal(await page.locator(".github-trace").count(), 3);
+    assert.equal(await page.locator(".sources-container").count(), 0);
+    assert.match(await visible(), /Modification de notes\.txt · demo\/site · essai/);
+
+    // Ancienne discussion : toujours lisible, sans consigne ni résultat brut.
     await page.evaluate(() => {
-      for (const message of currentConversation().messages) {
-        if (message.prompt) message.content = message.prompt;
-        delete message.prompt;
-      }
+      const fence = String.fromCharCode(96).repeat(3);
+      const mark = "Mode GitHub pour cette demande.";
+      currentConversation().messages = [
+        {role:"user", content:mark + " Compte GitHub : demo.\nConsignes\nDemande : Lis le fichier"},
+        {role:"assistant", content:fence + 'github-mcp\n{"name":"get_file_contents","arguments":{"owner":"demo","path":"a.txt"}}\n' + fence},
+        {role:"user", content:mark + ' Résultat de l’opération get_file_contents. Suite\n{"échec":false,"résultat":"CONTENU"}'},
+        {role:"assistant", content:"Voilà."}
+      ];
       renderMessages();
     });
-    assert.deepEqual(await users(), ["Lis le README de mon dépôt", "Modifie notes.txt dans mon dépôt"]);
-    assert.equal(await page.locator(".github-trace").count(), 2);
+    assert.deepEqual(await users(), ["Lis le fichier"]);
+    assert.match(await visible(), /GitHub · 1 action/);
     assert.doesNotMatch(await visible(), technical);
 
     // Une autre discussion ne garde aucune ligne GitHub.
     await page.evaluate(() => newConversation());
     assert.equal(await page.locator(".github-trace").count(), 0);
+
+    // Carte GitHub des paramètres.
+    const card = expected => page.waitForFunction(text => $("github-connect-status").textContent.includes(text), expected);
+    await page.evaluate(() => {
+      settingsLoaded.mcp = true;
+      window.server = {id:"s", server_label:"fscode-github", server_url:"https://exemple.org/mcp", enabled:true, available_tools:[{name:"get_me"}, {name:"push_files"}]};
+      renderMcpServers([window.server]);
+    });
+    await card("fscode-github est activé · 2 outils");
+    await page.evaluate(() => renderMcpServers([{...window.server, enabled:false}]));
+    await card("fscode-github est désactivé");
+    await page.evaluate(() => renderMcpServers([]));
+    await card("Aucun serveur GitHub");
     assert.deepEqual(errors, []);
-    console.log("OK étapes GitHub : une ligne animée, détail à la demande, aucun message technique.");
+    console.log("OK étapes GitHub : lecture, modification, échec, arrêt, synchronisation, ancienne discussion et carte des paramètres.");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

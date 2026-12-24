@@ -28,25 +28,13 @@ async function scenario(browser, width, height, colorScheme) {
     return route.fulfill({json:{data:[]}, headers:{"access-control-allow-origin":"*"}});
   });
   await page.addInitScript(() => {
-    window.invocations = [];
     window.Capacitor = {getPlatform:()=>"android", isNativePlatform:()=>true, Plugins:{
       SessionVault:{read:async()=>({})},
       // The injected Android bridge returns a handle synchronously, unlike the npm proxy.
       ReplyNotifications:{addListener(event) {
         window.replyEvent = event;
         return {remove:async()=>{}};
-      }},
-      GitHubMcp:{
-        refresh:async()=>({}),
-        connect:async()=>({login:"demo",version:"2025-11-25",tools:[
-          {name:"get_me",inputSchema:{type:"object"},readOnly:true},
-          {name:"create_issue",inputSchema:{type:"object"},readOnly:false}]}),
-        invoke:async args=>{
-          window.invocations.push(args);
-          if (args.name === "create_issue" && !window.allowWrite) throw {code:"CANCELLED"};
-          return {text:"résultat local"};
-        }
-      }
+      }}
     }};
   });
   const click = selector => page.locator(selector).first().click();
@@ -215,7 +203,11 @@ async function scenario(browser, width, height, colorScheme) {
     await click("#tab-"+tab);
     assert.equal(await page.getAttribute("#tab-"+tab,"aria-selected"),"true");
   }
-  await inside("#github-connect");
+  // GitHub dépend des serveurs du compte : plus aucun jeton à saisir sur le téléphone.
+  await page.waitForFunction(()=>$("github-connect-status").textContent.includes("Aucun serveur GitHub"));
+  await inside("#github-connect-status");
+  assert.equal(await page.locator("#github-connect").count(),0);
+  assert.equal(await page.locator("#github-controls").isVisible(),false);
   const server = page.locator('[data-mcp-id="test"]');
   const status = server.locator('[role="status"]');
   assert.match(await status.textContent(), /non testée/);
@@ -240,13 +232,6 @@ async function scenario(browser, width, height, colorScheme) {
   await page.waitForSelector("#mcp-wizard[open]");
   assert.equal(await page.evaluate(()=>handleAndroidBack()),true);
   assert.equal(await page.locator("#mcp-wizard[open]").count(),0);
-  await click("#github-connect");
-  await page.waitForSelector("#github-test:visible");
-  assert.equal(await page.textContent("#github-identity"),"@demo");
-  assert.match(await page.textContent("#github-connect-status"), /2 outils ·/);
-  for (const selector of ["#github-connect","#github-refresh","#github-test","#github-disconnect"]) await inside(selector);
-  await click("#github-test");
-  await page.waitForFunction(()=>document.querySelector("#github-connect-status").textContent.includes("get_me"));
   await click("#settings-close");
   await page.evaluate(()=>closeSidebar());
   await click("#attach");
@@ -262,57 +247,8 @@ async function scenario(browser, width, height, colorScheme) {
   assert.equal(await page.getAttribute("#toggle-web","aria-checked"),"true");
   await click("#toggle-web");
   assert.equal(await page.getAttribute("#toggle-web","aria-checked"),"false");
-  // Actif dès la connexion. Le menu permet de couper puis de remettre GitHub.
-  assert.equal(await page.getAttribute("#github-toggle","aria-checked"),"true");
-  await click("#github-toggle");
-  assert.equal(await page.getAttribute("#github-toggle","aria-checked"),"false");
-  await click("#attach");
-  await click("#github-toggle");
-  await page.waitForSelector("#github-draft:visible");
-  await page.evaluate(()=>{
-    window.sentRequests = [];
-    streamChat=async (_conversation,text,_images,onDelta)=>{
-      window.sentRequests.push(text);
-      const fence = String.fromCharCode(96).repeat(3);
-      const name = text.includes("Demande : Ouvre") ? "create_issue" : "get_me";
-      const answer = text.startsWith("Mode GitHub pour cette demande. Résultat") ? "C’est fait."
-        : 'Voici ma proposition :\n\n'+fence+'github-mcp\n{"name":"'+name+'","arguments":{}}\n'+fence;
-      onDelta(answer);
-      return answer;
-    };
-  });
-  const settled = count => page.waitForFunction(n=>!busy && currentConversation()?.messages.length === n, count);
-  // Lecture : exécutée puis transmise à l'assistant sans aucun geste.
-  await page.fill("#prompt","Montre mon profil GitHub");
-  await click("#send");
-  await settled(4);
-  assert.match(await page.evaluate(()=>window.sentRequests[0]), /get_me/);
-  assert.match(await page.evaluate(()=>window.sentRequests[1]), /résultat local/);
-  assert.equal(await page.inputValue("#prompt"),"");
-  assert.equal(await page.locator("#messages .github-review").count(),0);
-  assert.equal(await page.locator("#messages .file-card").count(),0);
-  assert.match(await page.textContent("#messages"), /Résultat GitHub · get_me/);
-  // Modification refusée dans la fenêtre Android : rien n'est transmis, le bouton reste.
-  await page.fill("#prompt","Ouvre une issue dans mon dépôt");
-  await click("#send");
-  await page.waitForSelector("#messages .github-review:enabled");
-  await page.waitForFunction(()=>window.invocations.length === 3 && !busy && !githubState.invoking);
-  assert.equal(await page.evaluate(()=>window.sentRequests.length),3);
-  // Un réaffichage (synchronisation, retour dans l'application) garde un seul bouton et n'exécute rien.
-  await page.evaluate(()=>renderMessages());
-  assert.equal(await page.locator("#messages .github-review").count(),1);
-  assert.equal(await page.textContent("#messages .github-review"),"Examiner et autoriser · create_issue");
-  assert.equal(await page.evaluate(()=>window.invocations.length),3);
-  await inside("#messages .github-review");
-  await page.evaluate(()=>{window.allowWrite = true;});
-  await click("#messages .github-review");
-  await settled(8);
-  assert.equal(await page.locator("#messages .github-review").count(),0);
-  assert.equal(await page.locator("#github-draft").isVisible(),true);
-  await click("#github-draft");
+  assert.equal(await page.locator("#github-toggle").isVisible(),false);
   assert.equal(await page.locator("#github-draft").isVisible(),false);
-  assert.equal(await page.getAttribute("#github-toggle","aria-checked"),"false");
-  assert.deepEqual(await page.evaluate(()=>window.invocations.map(call=>call.name)),["get_me","get_me","create_issue","create_issue"]);
   const beforeReload = await ideas();
   await page.reload();
   await page.waitForSelector("#login-screen:not(.hidden)");

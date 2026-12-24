@@ -9,14 +9,21 @@ if (!fs.existsSync(path.join(root, 'android'))) cap('add', 'android');
 const java = path.join(root, 'android/app/src/main/java/org/francestudent/chat');
 fs.mkdirSync(java, {recursive:true});
 // Older generated projects still contain the retired plugins after a Capacitor sync.
-for (const name of ['IDELinkVaultPlugin.java', 'QRScannerPlugin.java']) {
+for (const name of ['IDELinkVaultPlugin.java', 'QRScannerPlugin.java', 'GitHubMcpPlugin.java', 'GitHubMcpClient.java']) {
   fs.rmSync(path.join(java, name), {force:true});
 }
-for (const name of ['MainActivity.java','FileSaverPlugin.java','ChatStreamPlugin.java','SecureValue.java','SessionVaultPlugin.java','GitHubMcpPlugin.java','GitHubMcpClient.java','ReplyNotificationsPlugin.java']) fs.copyFileSync(path.join(root,'android-native',name), path.join(java,name));
+for (const name of ['MainActivity.java','FileSaverPlugin.java','ChatStreamPlugin.java','SecureValue.java','SessionVaultPlugin.java','ReplyNotificationsPlugin.java']) fs.copyFileSync(path.join(root,'android-native',name), path.join(java,name));
 const tests = path.join(root, 'android/app/src/test/java/org/francestudent/chat');
-fs.mkdirSync(tests, {recursive:true});
-for (const name of fs.readdirSync(path.join(root, 'android-native/test')).filter(name => name.endsWith('Test.java'))) {
-  fs.copyFileSync(path.join(root, 'android-native/test', name), path.join(tests, name));
+for (const name of ['GitHubAutoWriteTest.java', 'GitHubMcpClientTest.java', 'GitHubTokenTest.java']) {
+  fs.rmSync(path.join(tests, name), {force:true});
+}
+// Git does not keep an empty directory: there may be no JVM test at all.
+const testSources = path.join(root, 'android-native/test');
+if (fs.existsSync(testSources)) {
+  fs.mkdirSync(tests, {recursive:true});
+  for (const name of fs.readdirSync(testSources).filter(name => name.endsWith('Test.java'))) {
+    fs.copyFileSync(path.join(testSources, name), path.join(tests, name));
+  }
 }
 const instrumented = path.join(root, 'android/app/src/androidTest/java');
 const smoke = path.join(instrumented, 'org/francestudent/chat');

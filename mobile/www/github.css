@@ -1,6 +1,6 @@
 /* FranceStudent : étapes GitHub dans la discussion. Chargé par js/github.js sur Android. */
 .message.github-hidden,
-.github-trace.is-active ~ .message.assistant:not([data-index]):not(.github-trace) { display: none; }
+.github-trace.is-active + .message > .bubble.pending { display: none; }
 
 .github-trace { padding-block: 4px; }
 .github-trace-title {
@@ -36,13 +36,10 @@
 .github-trace-list li.is-write { display: block; color: var(--text); }
 .github-trace.is-expanded .github-trace-list li { display: block; }
 
-/* Demande d'action encore visible : en préparation, ou en attente d'accord. */
+/* Demande technique d'une ancienne discussion, repliée. */
 .github-call { margin: 0 0 8px; color: var(--muted); font-size: .92rem; }
 .github-call summary { min-height: 44px; padding: 10px 0; cursor: pointer; overflow-wrap: anywhere; }
 .bubble .github-call pre { max-height: 40vh; margin: 0; overflow: auto; border: 1px solid var(--border); background: #13223b; color: #f2f6ff; }
 .github-call pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
-.bubble.streaming > .github-call.is-open { animation: github-wait 1.2s ease-in-out infinite; }
-.bubble.streaming > .github-call:last-child::after { display: none; }
 
 @keyframes github-step { 0%, 100% { transform: scale(.6); opacity: .6; } 50% { transform: scale(1); opacity: 1; } }
-@keyframes github-wait { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }

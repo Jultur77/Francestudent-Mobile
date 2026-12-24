@@ -36,30 +36,31 @@ public class AndroidSmokeTest {
         fail("WebView did not reach expected state: " + expression);
     }
 
-    @Test public void opensLoginAndCancelsNativeGithubPrompt() throws Exception {
+    @Test public void opensLoginAndForgetsTheOldGithubToken() throws Exception {
+        // A fictitious value, as left behind by version 1.6.8 and earlier.
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        new SecureValue(context, "github").write("ancienne valeur");
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             app.onActivity(activity -> {
                 assertEquals("FranceStudent", activity.getApplicationInfo().loadLabel(activity.getPackageManager()).toString());
                 assertEquals("FranceStudent", activity.getTitle().toString());
-                for (String name : new String[]{"ChatStream", "SessionVault", "GitHubMcp", "FileSaver",
-                        "ReplyNotifications"}) {
+                for (String name : new String[]{"ChatStream", "SessionVault", "FileSaver", "ReplyNotifications"}) {
                     assertNotNull(name, activity.getBridge().getPlugin(name));
                 }
-                assertNull(activity.getBridge().getPlugin("IDELinkVault"));
-                assertNull(activity.getBridge().getPlugin("QRScanner"));
+                for (String name : new String[]{"GitHubMcp", "IDELinkVault", "QRScanner"}) {
+                    assertNull(name, activity.getBridge().getPlugin(name));
+                }
             });
+            assertNull("Old GitHub token", new SecureValue(context, "github").read());
             waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
             assertEquals("Capacitor platform", "true", evaluate(app, "onAndroid()"));
             assertEquals("true", evaluate(app, "document.title === 'FranceStudent'"));
             assertEquals("Login initialized", "true", evaluate(app, "!$('login-error').textContent"));
             assertEquals("No session cookie field", "true", evaluate(app, "!document.querySelector('.cookie-login')"));
+            assertEquals("No GitHub token button", "true", evaluate(app, "!$('github-connect')"));
             assertEquals("\"password\"", evaluate(app, "$('password-input').type"));
             assertEquals("\"text\"", evaluate(app, "$('password-reveal').click(); $('password-input').type"));
             assertEquals("\"password\"", evaluate(app, "$('password-reveal').click(); $('password-input').type"));
-            evaluate(app, "window.testCancelled=false; window.Capacitor.Plugins.GitHubMcp.connect({account:'test@example.org'})" +
-                ".catch(e => {window.testCancelled = e.code === 'CANCELLED'}); true");
-            onView(withText("Annuler")).inRoot(isDialog()).perform(click());
-            waitFor(app, "window.testCancelled");
             assertEquals("true", evaluate(app, "document.querySelector('#password-input').value === ''"));
         }
     }

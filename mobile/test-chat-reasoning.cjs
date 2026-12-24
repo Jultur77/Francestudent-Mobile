@@ -1,5 +1,5 @@
 "use strict";
-// Niveau de réflexion choisi dans le chat, et image non jointe en mode GitHub. Aucun appel réseau.
+// Niveau de réflexion choisi dans le chat, et image non jointe à une demande GitHub. Aucun appel réseau.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const source = name => fs.readFileSync(path.join(__dirname, "www/js", name + ".js"), "utf8");
 
@@ -53,31 +53,22 @@ async function reasoning() {
 }
 
 function githubKeepsImagesOut() {
-  const prompt = {value: ""};
   const ctx = vm.createContext({
     localStorage: {getItem: () => "{}"},
-    document: {addEventListener() {}, getElementById: id => id === "prompt" ? prompt : null},
+    document: {addEventListener() {}, getElementById: () => null},
     window: {addEventListener() {}}, console, setTimeout, clearTimeout, URL
   });
   const run = code => vm.runInContext(code, ctx);
   for (const name of ["core", "stream", "github"]) run(source(name));
-  run("store.profile = {email:'a'}; Object.assign(githubState, {draft:true, force:true, account:'a', profile:{login:'x', tools:[]}})");
+  run("setupMcpStream()");
   assert.equal(run("needsPreviousImage('Remplace cette image')"), true);
-  assert.equal(run("needsPreviousImage(githubPrompt('Remplace cette image'))"), false, "GitHub activé à la main : aucune image jointe");
-
-  // Mode automatique : seule une demande qui parle de GitHub écarte l'image.
-  run("githubState.force = false");
-  const request = "Remplace cette image dans le README de mon dépôt";
-  prompt.value = request;
-  assert.equal(run("needsPreviousImage(" + JSON.stringify(request) + ")"), true);
-  assert.equal(run("needsPreviousImage(githubPrompt(" + JSON.stringify(request) + "))"), false, "Demande GitHub : aucune image jointe");
-  prompt.value = "Remplace cette image";
-  assert.equal(run("githubPrompt('Remplace cette image')"), "Remplace cette image");
-  assert.equal(run("needsPreviousImage(githubPrompt('Remplace cette image'))"), true, "Une retouche d'image reste possible quand GitHub est connecté");
+  assert.equal(run("needsPreviousImage('Remplace cette image dans le README de mon dépôt')"), false, "Demande GitHub : aucune image jointe");
+  assert.notEqual(run("filePromptPrefix('Crée un fichier notes.txt')"), "");
+  assert.equal(run("filePromptPrefix('Crée un fichier notes.txt dans mon dépôt')"), "", "Le fichier est créé dans le dépôt, pas dans la discussion");
 }
 
 (async () => {
   await reasoning();
   githubKeepsImagesOut();
-  console.log("OK : niveau de réflexion par compte, enregistrement, échec, et mode GitHub sans image.");
+  console.log("OK : niveau de réflexion par compte, enregistrement, échec, et demande GitHub sans image.");
 })().catch(error => { console.error(error); process.exitCode = 1; });

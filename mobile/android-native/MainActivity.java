@@ -1,6 +1,7 @@
 package org.francestudent.chat;
 
 import android.app.AlertDialog;
+import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.ViewGroup;
@@ -15,11 +16,11 @@ public class MainActivity extends BridgeActivity {
 
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SessionVaultPlugin.class);
-        registerPlugin(GitHubMcpPlugin.class);
         registerPlugin(ReplyNotificationsPlugin.class);
         registerPlugin(FileSaverPlugin.class);
         registerPlugin(ChatStreamPlugin.class);
         super.onCreate(savedInstanceState);
+        forgetOldGithubToken();
         if (getBridge() == null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getBridge().addWebViewListener(new WebViewListener() {
@@ -41,6 +42,13 @@ public class MainActivity extends BridgeActivity {
                     });
             }
         });
+    }
+
+    // Versions 1.3.4 to 1.6.8 stored a GitHub token. Nothing uses it any more.
+    private void forgetOldGithubToken() {
+        if (!getSharedPreferences("frst.github.v1", Context.MODE_PRIVATE).contains("value")) return;
+        try { new SecureValue(this, "github").remove(); }
+        catch (Exception ignored) { /* Retried at the next start if the value is still there. */ }
     }
 
     // Never reload a dead renderer or automatically repeat an interrupted action.
