@@ -149,6 +149,30 @@ public class AndroidSmokeTest {
         }
     }
 
+    @Test public void runsTheCanvasPreviewIsolated() throws Exception {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
+            // The page reports through its own storage whether it could reach the application.
+            evaluate(app, "$('login-screen').classList.add('hidden'); $('app').classList.remove('hidden');" +
+                "window.fence = String.fromCharCode(96).repeat(3);" +
+                "window.page = ['<!DOCTYPE html>', '<title>Essai</title>', '<p>Bonjour</p>', '<script>', 'let etat = \"isole\";'," +
+                "'try { if (parent.document) etat = \"ouvert\"; } catch (error) { }'," +
+                "'localStorage.setItem(\"etat\", etat);', '</script>'].join('\\n');" +
+                "store.conversations=[{id:'c',title:'Canvas',messages:[{role:'user',content:'Crée un jeu'}," +
+                "{role:'assistant',content:'Voici.\\n' + fence + 'html\\n' + page + '\\n' + fence}]}];" +
+                "currentId='c'; renderMessages(); true");
+            waitFor(app, "document.querySelector('.canvas-card')");
+            assertEquals("Canvas opened", "true", evaluate(app, "document.querySelector('.canvas-card').click(); " +
+                "Boolean(canvasView) && !$('canvas-panel').hidden && !canvasView.frame.sandbox.contains('allow-same-origin')"));
+            waitFor(app, "Object.values(currentConversation().canvasData || {}).some(data => data.etat)");
+            assertEquals("Preview isolated", "true", evaluate(app,
+                "Object.values(currentConversation().canvasData).every(data => data.etat === 'isole')"));
+            assertEquals("Back closes the canvas", "true", evaluate(app,
+                "handleAndroidBack() && !canvasView && $('canvas-panel').hidden"));
+            evaluate(app, "store.conversations=[]; currentId=null; saveStore(); true");
+        }
+    }
+
     @Test public void recoveryDialogCanRecreateTheWebView() throws Exception {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             waitFor(app, "document.querySelector('#login-screen:not(.hidden)')");
