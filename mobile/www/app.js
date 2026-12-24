@@ -1,8 +1,47 @@
 "use strict";
 
+const PROFILE_RETRY_MS = 20000;
+
 function bindEvents() {
+  const password = $("password-input"), reveal = $("password-reveal");
+  const revealPassword = visible => {
+    password.type = visible ? "text" : "password";
+    reveal.setAttribute("aria-label",visible ? "Masquer le mot de passe" : "Afficher le mot de passe");
+    reveal.setAttribute("aria-pressed",String(visible));
+  };
+  reveal.onclick = () => revealPassword(password.type === "password");
+  document.addEventListener("visibilitychange", () => { if (document.hidden) revealPassword(false); });
+  $("login-form").addEventListener("submit", () => revealPassword(false));
+  $("quick-new").onclick = () => busy ? showToast("Arrête la réponse en cours avant de changer de discussion.") : newConversation();
+  setupStarters();
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
+  if (onAndroid()) {
+    document.documentElement.classList.add("native-android");
+    // The injected bridge returns a listener handle. The npm proxy returns a promise.
+    // A notification failure must not block binding the login form.
+    const notificationError = () => {
+      $("completion-notifications-status").textContent = "Ouverture depuis les notifications indisponible.";
+    };
+    try {
+      const listener = replyNotifications()?.addListener("openReply", openReplyNotification);
+      Promise.resolve(listener).catch(notificationError);
+    } catch { notificationError(); }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && nativeDictation?.started) stopDictation();
+    });
+    const viewport = window.visualViewport;
+    const updateViewport = () => {
+      const height = Math.min(innerHeight, viewport?.height || innerHeight);
+      document.documentElement.style.setProperty("--app-height", Math.round(height) + "px");
+      document.documentElement.style.setProperty("--app-top", Math.round(viewport?.offsetTop || 0) + "px");
+      resizePrompt();
+    };
+    viewport?.addEventListener("resize", updateViewport);
+    viewport?.addEventListener("scroll", updateViewport);
+    window.addEventListener("resize", updateViewport);
+    updateViewport();
+  }
   $("library-open").addEventListener("click", openLibrary);
-  $("france-ide-open").addEventListener("click", openFranceIDE);
   const layouts=Array.from(document.querySelectorAll('[data-library-columns]'));
   for(const button of layouts){
     button.addEventListener('click',()=>setLibraryColumns(Number(button.dataset.libraryColumns)));
@@ -17,9 +56,13 @@ function bindEvents() {
   renderLibrarySettings();
   setupSidebarGestures();
   $("login-form").addEventListener("submit", login);
-  $("cookie-form").addEventListener("submit", cookieLogin);
+  if (onAndroid()) document.querySelector(".cookie-login").remove();
+  else $("cookie-form").addEventListener("submit", cookieLogin);
   $("logout").addEventListener("click", logout);
-  $("new-chat").addEventListener("click", newConversation);
+  $("new-chat").addEventListener("click", () => {
+    if (busy) return showToast("Arrête la réponse en cours avant de changer de discussion.");
+    newConversation();
+  });
   $("menu-toggle").addEventListener("click", () => {
     if (window.innerWidth > 768) $("app").classList.remove("sidebar-collapsed");
     else openSidebar();
@@ -34,17 +77,52 @@ function bindEvents() {
     closeSidebar();
   });
 
-  $("search-input").addEventListener("input", event => {
-    historyQuery = event.target.value;
+  const search = $("search-input");
+  const refreshHistory = () => {
+    historyQuery = search.value;
     closeMenus();
     renderHistory();
-  });
-  $("search-input").addEventListener("keydown", event => {
-    if (event.key === "Escape") {
-      event.target.value = "";
-      historyQuery = "";
-      renderHistory();
+    $("history").scrollTop = 0;
+  };
+  search.addEventListener("input", refreshHistory);
+  $("search-clear").onclick = () => {
+    search.value = "";
+    refreshHistory();
+    search.focus();
+  };
+  $("history-pinned").onclick = () => {
+    historyPinnedOnly = !historyPinnedOnly;
+    refreshHistory();
+  };
+  $("sidebar").addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    if (search.value) {
+      event.preventDefault();
+      search.value = "";
+      refreshHistory();
+    } else if (historyPinnedOnly) {
+      historyPinnedOnly = false;
+      refreshHistory();
+    } else if ($("sidebar").classList.contains("open")) {
+      closeSidebar();
+      $("menu-toggle").focus();
     }
+  });
+  $("conv-menu").addEventListener("keydown", event => {
+    const buttons = [...$("conv-menu").querySelectorAll("button")];
+    const index = buttons.indexOf(document.activeElement);
+    if (event.key === "Escape" || event.key === "Tab") {
+      const trigger = document.querySelector(".history-item.menu-open .history-more");
+      closeMenus();
+      trigger?.focus({preventScroll:true});
+      event.stopPropagation();
+      return;
+    }
+    if (!["ArrowDown","ArrowUp","Home","End"].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+      : (index + (event.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length;
+    buttons[next].focus();
   });
   $("history").addEventListener("scroll", () => {
     if (menuConversationId !== null) closeMenus();
@@ -119,7 +197,14 @@ function bindEvents() {
   window.addEventListener("resize", closeMenus);
   applyTheme();
   renderProfile();
-  $("messages").addEventListener("click", handleMessageClick);
+  const messages = $("messages");
+  messages.addEventListener("click", handleMessageClick);
+  const jump = $("scroll-bottom");
+  jump.onclick = () => { scrollToBottom(); jump.classList.add("hidden"); };
+  const updateJump = () => jump.classList.toggle("hidden",
+    !currentConversation() || messages.scrollHeight - messages.clientHeight - messages.scrollTop < 120);
+  messages.addEventListener("scroll", updateJump, {passive:true});
+  window.addEventListener("resize", updateJump);
 
   $("model-select").addEventListener("change", event => selectModel(Number(event.target.value)));
   $("model-button").addEventListener("click", toggleModelMenu);
@@ -183,8 +268,16 @@ function bindEvents() {
   for (const inputId of ["photo-input", "file-input", "camera-input"]) {
     $(inputId).addEventListener("change", async event => {
       const input = event.target;
-      await addFiles(input.files);
-      input.value = "";
+      // Toujours vider le sélecteur : sinon, après une erreur, choisir de
+      // nouveau le même fichier ne déclenche plus rien.
+      try {
+        await addFiles(input.files);
+      } catch (error) {
+        console.warn("Ajout de fichier impossible", error);
+        showToast("Impossible d’ajouter ce fichier. Réessaie.", true);
+      } finally {
+        input.value = "";
+      }
     });
   }
   $("attachments").addEventListener("click", event => {
@@ -226,19 +319,50 @@ function bindEvents() {
     }
   });
   prompt.addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && (!onAndroid() || event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       if (!busy) sendMessage();
     }
   });
 }
 
+function handleAndroidBack() {
+  const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
+  if (dialog) {
+    if (dialog.id === "mcp-wizard") closeMcpWizard();
+    else if (dialog.dispatchEvent(new Event("cancel",{cancelable:true}))) dialog.close();
+    return true;
+  }
+  if (document.querySelector(".image-viewer:not(.hidden)")) { closeImageViewer(); return true; }
+  const preview = document.querySelector(".document-preview header button");
+  if (preview) { preview.click(); return true; }
+  if (document.querySelector(".popover:not(.hidden)")) { closeMenus(); closeImageModelMenu(); return true; }
+  if (settingsOpen()) { closeSettings(); return true; }
+  if ($("sidebar").classList.contains("open")) { closeSidebar(); return true; }
+  if (currentId && !busy) {
+    stopDictation();
+    currentId = null;
+    renderMessages();
+    renderHistory();
+    return true;
+  }
+  if (currentProject && !busy) { leaveProject(); return true; }
+  return false;
+}
+
 async function startApp() {
+  let sessionError = "";
+  try { await restoreAndroidSession(); }
+  catch { sessionError = "Session indisponible sur cet appareil. Reconnecte-toi."; }
   await initializeConversationStorage();
   saveStore();
   bindEvents();
+  // Sans effet dès que le profil est chargé (voir retryPendingProfile).
+  setInterval(() => {
+    if (!document.hidden && !busy) retryPendingProfile();
+  }, PROFILE_RETRY_MS);
   if (!store.session) {
-    showLogin("");
+    showLogin(sessionError);
     return;
   }
   try {
@@ -253,6 +377,8 @@ async function startApp() {
 async function init() {
   try {
     await startApp();
+  } catch {
+    showLogin("Démarrage interrompu. Relance l’application ou reconnecte-toi.");
   } finally {
     const screen = $("startup-screen");
     if (screen) screen.remove();

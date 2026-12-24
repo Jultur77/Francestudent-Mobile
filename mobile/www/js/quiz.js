@@ -2,6 +2,7 @@
 
 // Quiz interactifs et cartes mémoire du mode étudiant.
 // Le modèle renvoie un bloc ```quiz ou ```cards contenant du JSON ; render.js appelle renderStudyBlock().
+// Les animations sont dans live.css (section « Mode étudiant »).
 
 const FENCE = '`'.repeat(3);
 const QUIZ_EXAMPLE = { title: 'Titre du quiz', questions: [
@@ -13,6 +14,11 @@ const CARDS_EXAMPLE = { title: 'Titre', cards: [{ q: 'Question courte', a: 'Rép
 const STUDY_RULES = `Appuie-toi sur le contenu fourni ; s'il n'y en a pas mais qu'un sujet est indiqué, utilise tes connaissances ; sinon demande-moi le cours ou le PDF.`;
 const QUIZ_INSTRUCTION = `Mode étudiant — QUIZ INTERACTIF. Crée un quiz en français d'environ 10 questions (QCM à 4 propositions, vrai/faux et quelques questions ouvertes) de difficulté progressive. Réponds par une courte phrase d'introduction puis UN SEUL bloc de code ${FENCE}quiz contenant uniquement du JSON valide (guillemets doubles, sans virgule finale), de cette forme : ${JSON.stringify(QUIZ_EXAMPLE)}. Pour un qcm, "answer" est l'index (dès 0) de la bonne proposition ; pour un vf, true ou false ; pour une question ouverte, la réponse attendue. Mets les explications dans "explanation" et n'écris aucune correction hors du bloc. ${STUDY_RULES}`;
 const CARDS_INSTRUCTION = `Mode étudiant — CARTES MÉMOIRE. Génère une vingtaine de cartes mémoire (flashcards) en français si le contenu le permet, avec des questions courtes et des réponses concises. Réponds par une courte phrase d'introduction puis UN SEUL bloc de code ${FENCE}cards contenant uniquement du JSON valide (guillemets doubles, sans virgule finale), de cette forme : ${JSON.stringify(CARDS_EXAMPLE)}. ${STUDY_RULES}`;
+
+const STUDY_ICONS = {
+  quiz: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+  cards: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="13" height="16" rx="3"/><path d="M4 7v11a3 3 0 0 0 3 3h9"/></svg>'
+};
 
 // Détecte une demande explicite de quiz / cartes / fiches dans le message.
 function detectStudyIntent(text) {
@@ -65,7 +71,8 @@ function quizHtml(quiz) {
     const body = q.c
       ? `<div class="quiz-choices">${q.c.map((c, j) => `<button type="button" class="quiz-choice" data-c="${j}"><span class="quiz-letter">${String.fromCharCode(65 + j)}</span><span>${renderInline(c)}</span></button>`).join('')}</div>`
       : '<button type="button" class="quiz-reveal">Voir la réponse</button>';
-    return `<div class="quiz-q" data-i="${i}"><div class="quiz-qtext"><b>${i + 1}.</b> ${renderInline(q.q)}</div>${body}<div class="quiz-feedback" hidden></div></div>`;
+    // --i : rang de la question, pour l'apparition en cascade (live.css).
+    return `<div class="quiz-q" data-i="${i}" style="--i:${Math.min(i, 12)}"><div class="quiz-qtext"><b>${i + 1}.</b> ${renderInline(q.q)}</div>${body}<div class="quiz-feedback" hidden></div></div>`;
   }).join('');
   return `<div class="quiz-block" data-quiz="${escapeHtml(JSON.stringify(quiz))}"><div class="quiz-head"><span class="quiz-title">${escapeHtml(quiz.title)}</span><span class="quiz-score">0 / ${quiz.questions.length}</span></div><div class="quiz-progress"><span style="width:0%"></span></div>${items}<div class="quiz-result" hidden></div></div>`;
 }
@@ -118,7 +125,26 @@ function renderDeckCard(block) {
   actions.hidden = true;
 }
 
-// Retourne le HTML interactif, un indicateur de chargement (bloc encore ouvert) ou '' (bloc de code classique).
+// Écran de création pendant l'écriture du bloc : nombre de questions (ou cartes) déjà rédigées.
+// assistant.js le conserve entre deux mises à jour pour que l'animation ne redémarre pas.
+function studyLoadingHtml(code, kind) {
+  const quiz = kind === 'quiz';
+  const count = (String(code || '').match(quiz ? /"question"\s*:/g : /"q"\s*:/g) || []).length;
+  const expected = quiz ? 10 : 20;
+  const pct = Math.max(6, Math.min(94, Math.round(count * 100 / expected)));
+  const unit = quiz ? 'question' : 'carte';
+  const detail = count ? count + ' ' + unit + (count > 1 ? 's' : '') : 'Préparation…';
+  const skeleton = quiz
+    ? '<div class="fs-study-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>'
+    : '<div class="fs-study-deck" aria-hidden="true"><i></i><i></i><i></i></div>';
+  return `<div class="fs-study-loading" data-kind="${kind}" role="status" aria-busy="true">`
+    + `<div class="fs-study-head"><span class="fs-study-icon">${STUDY_ICONS[kind]}</span>`
+    + `<span class="fs-study-title">${quiz ? 'Création du quiz' : 'Création des cartes mémoire'}</span>`
+    + `<span class="fs-study-count">${detail}</span></div>`
+    + `<div class="fs-study-bar"><span style="width:${pct}%"></span></div>${skeleton}</div>`;
+}
+
+// Retourne le HTML interactif, un écran de création (bloc encore ouvert) ou '' (bloc de code classique).
 function renderStudyBlock(code, lang, open) {
   const kind = String(lang || '').toLowerCase();
   if (kind !== 'quiz' && kind !== 'cards') return '';
@@ -130,7 +156,14 @@ function renderStudyBlock(code, lang, open) {
     return cardsHtml(data);
   }
   if (!open) return '';
-  return `<div class="study-loading"><span class="study-spinner"></span>${kind === 'quiz' ? 'Création du quiz…' : 'Création des cartes…'}</div>`;
+  return studyLoadingHtml(code, kind);
+}
+
+// Relance une petite animation CSS sur un élément (ex. le score qui « saute »).
+function replayAnimation(element, className) {
+  element.classList.remove(className);
+  void element.offsetWidth;
+  element.classList.add(className);
 }
 
 function updateQuizScore(block, quiz) {
@@ -138,7 +171,9 @@ function updateQuizScore(block, quiz) {
   let good = 0;
   done.forEach(el => { if (el.dataset.ok === '1') good++; });
   const total = quiz.questions.length;
-  block.querySelector('.quiz-score').textContent = good + ' / ' + total;
+  const score = block.querySelector('.quiz-score');
+  score.textContent = good + ' / ' + total;
+  replayAnimation(score, 'fs-bump');
   const bar = block.querySelector('.quiz-progress span');
   if (bar) bar.style.width = Math.round(done.length * 100 / total) + '%';
   if (done.length < total) return;
@@ -164,9 +199,12 @@ function handleQuizClick(event) {
       return true;
     }
     if (event.target.closest('.fc-know') || event.target.closest('.fc-review')) {
-      if (event.target.closest('.fc-know') && !known.includes(index)) known.push(index);
+      const knew = !!event.target.closest('.fc-know');
+      if (knew && !known.includes(index)) known.push(index);
       deckBlock.dataset.known = JSON.stringify(known);
       deckBlock.dataset.index = String(index + 1);
+      // Sens d'arrivée de la carte suivante (live.css).
+      deckBlock.dataset.dir = knew ? 'know' : 'review';
       renderDeckCard(deckBlock);
       return true;
     }

@@ -234,13 +234,16 @@ async function uploadAttachment(file) {
 
 let imageToolSessionKey = null;
 
-async function syncImageTool() {
+async function syncImageTool(text) {
   const forced = store.imageMode === true;
+  const requested = store.imageTool !== false && typeof looksLikeImageRequest === "function" && looksLikeImageRequest(text);
+  if (!forced && !requested && !store.imageSettingsPending) return;
+  const session = store.session;
   // Outil image actif par défaut (Paramètres > Général) ; l'icône image force en plus la génération.
   const wanted = forced || store.imageTool !== false;
   const key = wanted ? "on:" + store.imageModel : "off";
   // Icône image (forcé) : vérification serveur à chaque envoi. Mode automatique : une vérification par session, puis cache.
-  if (!forced && store.imageToolSynced === key && imageToolSessionKey === key) return;
+  if (!forced && !store.imageSettingsPending && store.imageToolSynced === key && imageToolSessionKey === key) return;
   imageToolSessionKey = key;
   const warn = message => {
     if (forced && typeof showToast === "function") showToast(message, true);
@@ -251,7 +254,9 @@ async function syncImageTool() {
       if (current.ok) {
         const data = await current.json().catch(() => null);
         if (data && data.imageGenerationToolEnabled === true && (!store.imageModel || data.imageGenerationModel === store.imageModel)) {
-          if (store.imageToolSynced !== key) {
+          if (session !== store.session) return;
+          if (store.imageSettingsPending || store.imageToolSynced !== key) {
+            store.imageSettingsPending = false;
             store.imageToolSynced = key;
             saveStore();
           }
@@ -259,13 +264,16 @@ async function syncImageTool() {
         }
       }
     }
+    if (session !== store.session || stopRequested) return;
     const body = { imageGenerationToolEnabled: wanted };
     if (wanted && store.imageModel) body.imageGenerationModel = store.imageModel;
     const response = await apiFetch("/user/instructions", {
       method: "PATCH",
       body: JSON.stringify(body)
     });
+    if (session !== store.session) return;
     if (response.ok) {
+      store.imageSettingsPending = false;
       store.imageToolSynced = key;
       saveStore();
     } else {
@@ -289,24 +297,12 @@ function imagePromptPrefix(text) {
 const FILE_INSTR_TAG = "[FranceStudent-fichiers]";
 const FILE_INSTR = FILE_INSTR_TAG + " Quand on te demande de créer un fichier (Python, PDF, texte, HTML, CSV...), donne son contenu complet dans un bloc de code avec le langage, et mets le nom du fichier (ex. script.py) en commentaire sur la première ligne du bloc. Pour un PDF, utilise un bloc de langage pdf contenant le texte du document ; l'application le convertit en PDF téléchargeable.";
 
-async function syncFileInstructions() {
-  if (store.fileInstrSynced || store.customInstructionsManaged) return;
-  try {
-    const res = await apiFetch("/user/instructions");
-    if (!res.ok) return;
-    const data = await res.json();
-    const current = String((data && data.customInstructions) || "");
-    if (current.indexOf(FILE_INSTR_TAG) < 0) {
-      const patch = await apiFetch("/user/instructions", {
- method: "PATCH",
- body: JSON.stringify({ customInstructions: (current ? current + "\n\n" : "") + FILE_INSTR })
-      });
-      if (!patch.ok) return;
-    }
-    store.fileInstrSynced = true;
-    saveStore();
-  } catch {
-  }
+// Scope formatting instructions to a file request. Do not edit the account.
+function filePromptPrefix(text) {
+  if (store.customInstructionsManaged || store.imageMode || text.includes(FILE_INSTR_TAG)) return "";
+  const wantsFile = /\b(fichiers?|documents?|pdf|csv|html|scripts?|fiches? (?:en |au format )?pdf)\b/i.test(text);
+  const create = /\b(cr[ée]+[rz]?|g[ée]n[èe]re[rz]?|produi[st]|r[ée]dige[rz]?|fais|faire|[ée]cris|converti[rs]|exporte[rz]?|t[ée]l[ée]chargeable|create|generate|write|export)\b/i.test(text);
+  return wantsFile && create ? FILE_INSTR + "\n\n" : "";
 }
 
 // Parcourt un événement du flux et ajoute les URL de sites trouvées (sources de recherche, citations).
@@ -673,7 +669,10 @@ async function streamChat(conversation, text, attachments, onDelta, onEvent, res
       // L'erreur native porte le vrai état d'arrière-plan, même si visibilitychange a été différé.
       backgrounded = backgrounded || error.backgrounded === true;
       if (error.localPlugin || error.auth || (error.status && !(resume && [404,409,410].includes(error.status))) || error.fromStream || error.upload) throw error;
-      if (!backgrounded && window.Capacitor?.getPlatform?.() !== 'ios') throw error;
+      if (!backgrounded && window.Capacitor?.getPlatform?.() !== 'ios') {
+        if (latestOutput) error.partialOutput = latestOutput;
+        throw error;
+      }
       // Attendre le retour au premier plan avant les lectures de récupération.
       while (document.hidden && !stopRequested) await new Promise(resolve => setTimeout(resolve, 500));
       if (stopRequested) return latestOutput;
@@ -739,6 +738,16 @@ async function streamChat(conversation, text, attachments, onDelta, onEvent, res
   }
 }
 
+function needsPreviousImage(text) {
+  if (typeof isPowerPointPrompt === "function" && isPowerPointPrompt(text)) return false;
+  if (text.startsWith("Mode GitHub pour cette demande") || text.includes(FILE_INSTR_TAG)) return false;
+  const edit = /^(?:peux.tu |pourrais.tu |merci de |please )?(?:modifie|ajoute|retire|enlève|change|remplace|recolore|recadre|agrandis|réduis|refais|rends|garde|supprime|edit|remove|replace|crop|add)\b/i;
+  const reference = /\b(?:cette|la même|ma dernière|l['’]ancienne|previous|last) (?:photo|image|illustration|picture)\b/i;
+  if (reference.test(text)) return true;
+  if (/\b(?:code|fichier|dépôt|repo|projet|branche|commit|issue|document|tableau|script|classe|fonction)\b/i.test(text)) return false;
+  return edit.test(text.trim()) || /\b(?:image|photo|illustration) (?:précédente|ci-dessus|générée)\b/i.test(text);
+}
+
 async function streamChatRequest(conversation, text, attachments, onDelta, onEvent, resume = false) {
   let response;
   if (resume) {
@@ -750,14 +759,15 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
   const images = [];
   const files = [];
   for (const file of list) {
+    if (stopRequested) return "";
     if (file.kind !== "image" && file.kind !== "file") continue;
     const id = await uploadAttachment(file);
     if (file.remoteKind === "image" || (!file.remoteKind && file.kind === "image")) images.push(id);
     else files.push(id);
   }
-  // Modification d'une image : si l'utilisateur n'a rien joint, on renvoie la dernière image générée comme image source.
+  // Reuse a previous generation only for a relevant follow-up without attachments.
   let sourceNote = "";
-  if (!images.length && !(typeof isPowerPointPrompt === "function" && isPowerPointPrompt(text))) {
+  if (!list.length && needsPreviousImage(text)) {
     try {
       const history = Array.isArray(conversation.messages) ? conversation.messages : [];
       let previous = null;
@@ -784,10 +794,12 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
         }
       }
     } catch {
-      // Sans image source, la génération continue normalement.
+      if (typeof showToast === "function") showToast("Image précédente indisponible. Joins-la pour la modifier.", true);
     }
   }
-  await syncImageTool(); await syncFileInstructions();
+  if (stopRequested) return "";
+  await syncImageTool(text);
+  if (stopRequested) return "";
   const payload = {
     agentId: conversation.agentId,
     chatId: conversation.chatId || null,
@@ -847,7 +859,7 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
       if (type && type !== entry) entry += "(" + type + ")";
       if (data.error || (data.response && data.response.error)) entry += "!erreur";
     } else if (raw) {
-      entry += "[non-JSON:" + String(raw).slice(0, 40) + "]";
+      entry += "[non-JSON]";
     }
     if (streamLog[streamLog.length - 1] !== entry) streamLog.push(entry);
   };
@@ -862,7 +874,7 @@ async function streamChatRequest(conversation, text, attachments, onDelta, onEve
     }
     logEvent(name, data);
     if (!data || typeof data !== "object") return;
-    if (data.chat_id) {
+    if (data.chat_id && data.chat_id !== conversation.chatId) {
       conversation.chatId = data.chat_id;
       if (conversation.pendingResponse) saveStore();
     }

@@ -106,7 +106,7 @@ function cycleStudyMode() {
   store.studyMode = next;
   saveStore();
   renderStudyToggle();
-  showToast(next ? "Mode étudiant : " + STUDY_MODES[next].label + ". Joignez un cours ou un PDF,ou collez votre texte." : "Mode étudiant désactivé.");
+  showToast(next ? "Mode étudiant : " + STUDY_MODES[next].label + ". Joignez un cours ou un PDF, ou collez votre texte." : "Mode étudiant désactivé.");
 }
 
 function setupStudyMenu() {
@@ -167,114 +167,33 @@ const IMAGE_MODELS = {
   "gpt-image-2": { short: "Image 2", name: "gpt-image-2" }
 };
 
-// Modèles d'image récupérés directement depuis le compte France Student :
-// on interroge les réglages du compte, la liste des agents et les
-// éventuels catalogues de modèles, puis on fusionne tout ce qui ressemble
-// à un modèle de génération d'images dans le catalogue local.
-const IMAGE_MODEL_PATTERN = /(image|imagen|dall|flux|banana|seedream|stable[-_ ]?diffusion|midjourney|qwen[-_ ]?image|ideogram|recraft|firefly|sdxl)/i;
 let imageModelsLoading = null;
+let imageModelsChecked = false;
 
-function addDiscoveredImageModel(id, name) {
+function addDiscoveredImageModel(id) {
   const cleanId = String(id || "").trim();
-  if (!cleanId || cleanId.length > 120) return false;
-  if (IMAGE_MODELS[cleanId]) return false;
-  const label = String(name || cleanId).trim() || cleanId;
-  IMAGE_MODELS[cleanId] = { short: label.length > 18 ? label.slice(0, 18) + "…" : label, name: label };
+  if (!cleanId || cleanId.length > 120 || Object.hasOwn(IMAGE_MODELS, cleanId)) return false;
+  IMAGE_MODELS[cleanId] = { short: cleanId.length > 18 ? cleanId.slice(0, 18) + "…" : cleanId, name: cleanId };
   return true;
 }
 
-function harvestImageModels(data, depth = 0) {
-  if (!data || depth > 4) return 0;
-  let added = 0;
-  if (Array.isArray(data)) {
-    for (const item of data) added += harvestImageModels(item, depth + 1);
-    return added;
-  }
-  if (typeof data !== "object") return 0;
-  const id = data.id || data.model || data.modelId || data.slug || data.value;
-  const name = data.name || data.label || data.title || data.displayName;
-  const looksImage = IMAGE_MODEL_PATTERN.test(String(id || "") + " " + String(name || ""))
-    || /image/i.test(String(data.type || data.kind || data.category || data.capability || ""));
-  if (typeof id === "string" && looksImage) {
-    if (addDiscoveredImageModel(id, name)) added++;
-  }
-  for (const [key, value] of Object.entries(data)) {
-    if (key === "imageGenerationModel" && typeof value === "string") {
-      if (addDiscoveredImageModel(value, value)) added++;
-    } else if (/image/i.test(key) && Array.isArray(value)) {
-      for (const item of value) {
-        if (typeof item === "string" && addDiscoveredImageModel(item, item)) added++;
-        else if (item && typeof item === "object") added += harvestImageModels(item, depth + 1);
-      }
-    } else if (value && typeof value === "object") {
-      added += harvestImageModels(value, depth + 1);
-    }
-  }
-  return added;
-}
-
+// Seule source fiable en plus de la liste officielle : le modèle enregistré
+// dans les réglages du compte. Une requête par session suffit. Auparavant,
+// 14 adresses étaient interrogées à chaque ouverture des Paramètres et toute
+// valeur contenant « image », même une URL, pouvait finir dans le menu.
 async function loadImageModelsFromAccount() {
-  // Cache de la session précédente : affichage immédiat.
-  for (const m of store.imageModelsCache || []) addDiscoveredImageModel(m.id, m.name);
+  if (imageModelsChecked) return 0;
   if (imageModelsLoading) return imageModelsLoading;
   imageModelsLoading = (async () => {
-    const paths = [
-      "/user/instructions",
-      "/chats/agents?include-disabled=true",
-      "/models",
-      "/image-models",
-      "/images/models",
-      "/user/models",
-      "/user/settings",
-      "/user/preferences",
-      "/user/me",
-      "/me",
-      "/chats/models",
-      "/tools",
-      "/config",
-      "/app/config"
-    ];
-    let added = 0;
-    const debug = [];
-    for (const path of paths) {
-      try {
-        const response = await apiFetch(path);
-        if (!response.ok) { debug.push(path + " → HTTP " + response.status); continue; }
-        const data = await response.json().catch(() => null);
-        const found = data ? harvestImageModels(data) : 0;
-        added += found;
-        const shape = Array.isArray(data) ? "liste de " + data.length
-          : data && typeof data === "object" ? "clés : " + Object.keys(data).slice(0, 14).join(", ")
-          : typeof data;
-        debug.push(path + " → OK, +" + found + " modèle(s), " + shape);
-        // Détail des identifiants pour /models et les agents : c'est là
-        // que se cache la vraie liste des modèles du compte.
-        const list = Array.isArray(data) ? data : data && Array.isArray(data.data) ? data.data : null;
-        if (list && (path === "/models" || path.indexOf("/chats/agents") === 0)) {
-          const ids = list.map(item => {
-            if (!item || typeof item !== "object") return String(item);
-            return [item.id, item.model, item.name].filter(Boolean).join(" | ");
-          });
-          debug.push("  identifiants (" + ids.length + ") : " + ids.join(" ; "));
-        }
-        if (path === "/user/instructions" && data) {
-          debug.push("  imageGenerationModel actuel : " + String(data.imageGenerationModel));
-        }
-      } catch (e) {
-        debug.push(path + " → erreur réseau");
-      }
-    }
-    if (typeof window !== "undefined") window.__imageModelsDebug = debug;
-    const note = typeof document !== "undefined" && document.getElementById ? document.getElementById("image-models-debug") : null;
-    if (note) note.textContent = debug.join("\n");
-    if (added) {
-      store.imageModelsCache = Object.entries(IMAGE_MODELS).map(([id, info]) => ({ id, name: info.name }));
-      saveStore();
-    }
-    if (added && typeof renderImageSettings === "function") renderImageSettings();
-    if (typeof renderImageModel === "function") renderImageModel();
-    return added;
-  })();
+    const response = await apiFetch("/user/instructions");
+    if (!response.ok) return 0;
+    const data = await response.json();
+    imageModelsChecked = true;
+    if (!addDiscoveredImageModel(data && data.imageGenerationModel)) return 0;
+    if (typeof renderImageSettings === "function") renderImageSettings();
+    renderImageModel();
+    return 1;
+  })().catch(() => 0);
   try { return await imageModelsLoading; } finally { imageModelsLoading = null; }
 }
 
@@ -697,57 +616,83 @@ function nativeSpeechPlugin() {
   return typeof cap.registerPlugin === "function" ? cap.registerPlugin("SpeechRecognition") : null;
 }
 
-async function stopNativeDictation() {
+async function stopNativeDictation(stopMicrophone = true) {
   const session = nativeDictation;
   if (!session) return;
   nativeDictation = null;
+  clearTimeout(session.finalTimer);
+  clearTimeout(session.timeout);
   setMicState(false);
-  try {
-    await session.plugin.removeAllListeners();
-  } catch {
+  for (const handle of session.handles) {
+    Promise.resolve().then(() => handle.remove()).catch(() => {});
   }
+  if (!stopMicrophone || !session.started) return;
   try {
     await Promise.race([session.plugin.stop(), new Promise(resolve => setTimeout(resolve, 1500))]);
   } catch {
+    showToast("Impossible de confirmer l’arrêt du micro. Vérifie les réglages Android.", true);
   }
 }
 
 async function startNativeDictation(plugin) {
+  if (nativeDictation) return true;
+  const session = {plugin, handles:[], started:false};
+  nativeDictation = session;
+  const active = () => nativeDictation === session;
+  const listen = async (event, callback) => {
+    const handle = await plugin.addListener(event, callback);
+    if (!active()) { await handle.remove(); return; }
+    session.handles.push(handle);
+  };
   try {
     const availability = await plugin.available();
-    if (!availability || !availability.available) return false;
+    if (!active()) return true;
+    if (!availability?.available) { nativeDictation = null; return false; }
     let status = await plugin.checkPermissions();
-    if (!status || status.speechRecognition !== "granted") status = await plugin.requestPermissions();
-    if (!status || status.speechRecognition !== "granted") {
-      alert("L'accès au micro a été refusé.");
+    if (!active()) return true;
+    if (status?.speechRecognition !== "granted") status = await plugin.requestPermissions();
+    if (!active()) return true;
+    if (status?.speechRecognition !== "granted") {
+      await stopNativeDictation(false);
+      showToast("Le micro est désactivé. Autorise-le dans les paramètres Android pour dicter.", true);
       return true;
     }
     const prompt = $("prompt");
-    const base = prompt.value && !/\s$/.test(prompt.value) ? prompt.value + " " : prompt.value;
-    const session = { plugin };
-    await plugin.removeAllListeners();
-    nativeDictation = session;
-    setMicState(true);
-    await plugin.addListener("partialResults", data => {
-      if (nativeDictation !== session) return;
-      const text = data && Array.isArray(data.matches) ? data.matches[0] || "" : "";
-      prompt.value = base + text;
+    let last = prompt.value;
+    const base = last && !/\s$/.test(last) ? last + " " : last;
+    await listen("partialResults", data => {
+      if (!active()) return;
+      if (prompt.value !== last) { stopNativeDictation(); return; }
+      const text = Array.isArray(data?.matches) ? data.matches[0] : "";
+      if (!text) return;
+      last = prompt.value = base + text;
       resizePrompt();
       updateSendButton();
     });
-    await plugin.addListener("listeningState", data => {
-      if (data && data.status === "stopped" && nativeDictation === session) {
-        nativeDictation = null;
-        setMicState(false);
-        plugin.removeAllListeners().catch(() => {});
-      }
+    if (!active()) return true;
+    await listen("listeningState", data => {
+      if (data?.status !== "stopped" || !active()) return;
+      // Android may send the final recognition result after onEndOfSpeech.
+      setMicState(false);
+      clearTimeout(session.finalTimer);
+      session.finalTimer = setTimeout(() => { if (active()) stopNativeDictation(false); }, 1500);
     });
+    if (!active()) return true;
+    if (document.hidden) { await stopNativeDictation(false); return true; }
+    session.started = true;
+    setMicState(true);
+    session.timeout = setTimeout(() => {
+      if (!active()) return;
+      stopNativeDictation();
+      showToast("Dictée interrompue. Touche le micro pour reprendre.");
+    }, 120000);
     await plugin.start({ language: "fr-FR", maxResults: 1, partialResults: true, popup: false });
     return true;
-  } catch (error) {
-    nativeDictation = null;
-    setMicState(false);
-    alert("Impossible de démarrer la dictée : " + (error && error.message ? error.message : error));
+  } catch {
+    if (active()) {
+      await stopNativeDictation();
+      showToast("La dictée est indisponible. Vérifie le micro et le service vocal de l’appareil.", true);
+    }
     return true;
   }
 }
@@ -765,8 +710,9 @@ function stopDictation() {
 
 async function toggleDictation() {
   if (nativeDictation) {
-    await stopNativeDictation();
-    return;
+    const ending = Boolean(nativeDictation.finalTimer);
+    await stopNativeDictation(!ending);
+    if (!ending) return;
   }
   if (recognition) {
     recognition.stop();
@@ -826,15 +772,17 @@ function toggleWebDictation() {
 function stopGeneration() {
   if (!busy || stopRequested) return;
   stopRequested = true;
+  const id = typeof nativeStreamingFetch === "function" && nativeStreamingFetch.activeId;
+  if (id) window.Capacitor.Plugins.ChatStream.cancel({id}).catch(() => showToast("Arrêt local indisponible.", true));
   if (activeConversation) cancelStream(activeConversation.chatId);
 }
 
 async function sendMessage() {
-  if (currentConversation()?.pendingResponse) { showToast('Reprends ou annule la réponse en cours depuis la bibliothèque.'); return; }
   if (busy) {
     stopGeneration();
     return;
   }
+  if (currentConversation()?.pendingResponse) { showToast('Reprends ou annule la réponse en cours depuis la bibliothèque.'); return; }
   const prompt = $("prompt");
   const text = prompt.value.trim();
   const files = pendingFiles;
@@ -885,6 +833,11 @@ async function sendMessage() {
     sentText = conversation.contextRecap + sentText;
     delete conversation.contextRecap;
   }
+  const githubProfile = typeof githubState !== "undefined" && githubState.draft ? githubState.profile : null;
+  if (githubProfile) sentText = githubPrompt(sentText);
+  else if (!powerpoint && !STUDY_MODES[studyKey] && typeof filePromptPrefix === "function") {
+    sentText = filePromptPrefix(text) + sentText;
+  }
   const userMessage = { role: "user", content: display };
   if (sentText !== display) userMessage.prompt = sentText;
   if (files.length) userMessage.attachments = files.map(file => ({ id: file.id, name: file.name, kind: file.kind, mime: file.mime, size: file.size, data: file.data, previewId: file.previewId || null }));
@@ -902,7 +855,7 @@ async function sendMessage() {
   renderMessageAttachments(userBubble, userMessage.attachments);
   addUserActions(userBubble.parentElement, conversation.messages.length - 1);
 
-  await runAssistant(conversation, sentText, (userMessage.attachments || []).filter(file => file.kind !== "text"));
+  await runAssistant(conversation, sentText, (userMessage.attachments || []).filter(file => file.kind !== "text"), false, githubProfile);
 }
 
 async function regenerate(index) {
@@ -920,4 +873,3 @@ async function regenerate(index) {
   renderMessages();
   await runAssistant(conversation, text, (userMessage.attachments || []).filter(file => file.kind !== "text"));
 }
-

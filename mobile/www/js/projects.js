@@ -49,7 +49,7 @@ function renderProjects() {
   const projects = matchingProjects(accountProjects, $("project-search").value, $("project-sort").value);
   if (!projects.length) {
     const empty = settingsEl("div", "projects-empty");
-    empty.append(settingsEl("div", "project-empty-icon", "⊞"), settingsEl("h3", "", accountProjects.length ? "Aucun projet trouvé" : "Vous souhaitez démarrer un projet ?"), settingsEl("p", "settings-hint", "Définissez des instructions personnalisées et organisez vos conversations dans un seul espace."));
+    empty.append(settingsEl("div", "project-empty-icon", "⊞"), settingsEl("h3", "", accountProjects.length ? "Aucun projet trouvé" : "Ton premier projet"), settingsEl("p", "settings-hint", "Regroupe tes discussions et tes consignes pour un même cours."));
     empty.append(settingsButton("+ Nouveau projet", "", () => openProjectEditor(null)));
     list.append(empty);
     return;
@@ -109,6 +109,7 @@ function mergeProjectChats(projectId, chats) {
 }
 
 async function openProject(id) {
+  if (typeof stopDictation === "function") stopDictation();
   if (busy) throw new Error("Attends la fin de la réponse en cours.");
   const session = store.session;
   const project = await settingsApi(projectRoute(id));
@@ -142,8 +143,8 @@ function renderProjectContext() {
   $("app").classList.toggle("project-active", Boolean(currentProject));
   $("project-context-name").textContent = currentProject?.name || "";
   const empty = $("empty-state");
-  empty.querySelector("h2").textContent = currentProject?.name || "Comment puis-je t'aider ?";
-  empty.querySelector(".empty-help").textContent = currentProject?.customInstructions || (currentProject ? "Commence une nouvelle discussion dans ce projet." : "Pose une question, demande une explication ou fais relire un texte.");
+  empty.querySelector("h2").textContent = currentProject?.name || "Comment puis‑je t’aider aujourd’hui ?";
+  empty.querySelector(".empty-help").textContent = currentProject?.customInstructions || (currentProject ? "Commence une nouvelle discussion dans ce projet." : "Écris ta question ou choisis un point de départ.");
 }
 
 function openProjectEditor(project) {
@@ -220,6 +221,7 @@ async function deleteProject() {
 }
 
 function leaveProject() {
+  if (typeof stopDictation === "function") stopDictation();
   if (busy) return;
   currentProject = null;
   newConversation();
@@ -311,5 +313,5 @@ function setupProjects() {
   $("project-editor-close").addEventListener("click", close);
   $("project-cancel").addEventListener("click", close);
   $("project-editor").addEventListener("cancel", event => { event.preventDefault(); close(); });
-  $("logout").addEventListener("click", () => { currentProject = null; currentId = null; accountProjects = []; renderProjectContext(); });
+
 }

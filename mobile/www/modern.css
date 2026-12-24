@@ -1,17 +1,3 @@
-/* ===== Thème moderne (chargé après style.css) ===== */
-
-:root {
-  --bg: #0e0f13;
-  --sidebar: #121318;
-  --surface: #1b1d24;
-  --hover: #262934;
-  --text: #ecedf1;
-  --muted: #9a9fae;
-  --border: #2a2d38;
-  --brand: #7c6cff;
-  --brand-2: #3fb6ff;
-}
-
 html, body {
   width: 100%;
   height: 100%;
@@ -34,9 +20,7 @@ html, body {
   width: 100%;
   height: 100%;
   min-height: 0;
-  background:
-    radial-gradient(900px 500px at 50% -15%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 65%),
-    var(--bg);
+  background: var(--bg);
 }
 
 .topbar {

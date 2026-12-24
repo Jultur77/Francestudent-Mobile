@@ -8,6 +8,10 @@ let generalPersonalization = null;
 let webDomainSettings = null;
 let webSettingsSaving = false;
 
+// Niveau de réflexion affiché dans le chat. Chaque champ retient la session
+// concernée : le niveau d'un compte n'est jamais montré pour un autre.
+const chatReasoning = { session: "", loading: "", failed: "", saving: false };
+
 function generalStatus(id, message, error = false) {
   $(id).textContent = message;
   $(id).classList.toggle("general-status-error", error);
@@ -26,6 +30,7 @@ async function loadGeneralSettings() {
     if (session !== store.session) return;
     if (!data || typeof data !== "object") throw new Error("Réponse du serveur illisible.");
     generalPersonalization = data;
+    chatReasoning.session = session;
     applyWebSearchPreference(data.webSearchMode);
     $("gpt-reasoning").value = GPT_REASONING_LEVELS.includes(data.gptReasoning) ? data.gptReasoning : "none";
     renderReasoningMenu();
@@ -35,6 +40,7 @@ async function loadGeneralSettings() {
     $("web-settings-open").disabled = false;
     settingsLoaded.general = true;
     generalStatus("personalization-status", "");
+    refreshChatReasoning();
   } catch (err) {
     generalStatus("personalization-status", "Impossible de charger les préférences : " + err.message, true);
     $("personalization-retry").hidden = false;
@@ -57,9 +63,9 @@ async function saveGeneralSettings(event) {
     generalPersonalization = { ...generalPersonalization, gptReasoning: reasoning, customInstructions };
     // Une modification explicite remplace aussi la consigne automatique des fichiers.
     store.customInstructionsManaged = true;
-    store.fileInstrSynced = true;
     saveStore();
     generalStatus("personalization-status", "Préférences enregistrées sur ton compte.");
+    refreshChatReasoning();
   } catch (err) {
     generalStatus("personalization-status", "Enregistrement impossible : " + err.message, true);
   } finally { $("personalization-fields").disabled = false; }
@@ -173,6 +179,7 @@ async function saveWebSettings(event) {
 
 function setupGeneralSettings() {
   setupReasoningMenu();
+  setupChatReasoning();
   const dialog = $("web-settings-dialog");
   document.body.appendChild(dialog);
   $("personalization-form").addEventListener("submit", saveGeneralSettings);
@@ -191,6 +198,120 @@ function setupGeneralSettings() {
   $("web-filter-type").addEventListener("change", updateWebDomainFields);
   $("web-settings-form").addEventListener("submit", saveWebSettings);
   $("web-settings-retry").addEventListener("click", loadWebDomainSettings);
+}
+
+// ---------- Niveau de réflexion dans le menu du modèle ----------
+// Le serveur garde un seul niveau par compte, utilisé par tous les modèles GPT.
+
+function refreshChatReasoning() {
+  if (typeof renderModels === "function") renderModels();
+}
+
+// Chaîne vide tant que le niveau de ce compte n'est pas connu.
+function chatReasoningLevel() {
+  if (!store.session || chatReasoning.session !== store.session) return "";
+  const level = generalPersonalization?.gptReasoning;
+  return GPT_REASONING_LEVELS.includes(level) ? level : "none";
+}
+
+async function loadChatReasoning() {
+  const session = store.session;
+  if (!session || [chatReasoning.session, chatReasoning.loading, chatReasoning.failed].includes(session)) return;
+  chatReasoning.loading = session;
+  try {
+    const data = await settingsApi("/user/instructions");
+    if (session !== store.session) return;
+    if (!data || typeof data !== "object") throw new Error("Réponse du serveur illisible.");
+    generalPersonalization = data;
+    chatReasoning.session = session;
+  } catch (error) {
+    // Nouvel essai à la prochaine ouverture du menu, jamais en boucle.
+    chatReasoning.failed = session;
+    console.warn("Niveau de réflexion indisponible :", error && error.message);
+  } finally {
+    if (chatReasoning.loading === session) chatReasoning.loading = "";
+    refreshChatReasoning();
+  }
+}
+
+async function setChatReasoning(level) {
+  const previous = chatReasoningLevel();
+  if (!previous || chatReasoning.saving || !GPT_REASONING_LEVELS.includes(level)) return;
+  if (level === previous) return;
+  const session = store.session;
+  chatReasoning.saving = true;
+  generalPersonalization = { ...generalPersonalization, gptReasoning: level };
+  refreshChatReasoning();
+  try {
+    await settingsApi("/user/instructions", { method: "PATCH", body: JSON.stringify({ gptReasoning: level }) });
+  } catch (error) {
+    if (session === store.session) {
+      generalPersonalization = { ...generalPersonalization, gptReasoning: previous };
+      showToast("Niveau de réflexion non enregistré : " + error.message, true);
+    }
+  } finally {
+    chatReasoning.saving = false;
+    refreshChatReasoning();
+  }
+}
+
+// Appelée après chaque dessin du sélecteur : renderModels() le vide entièrement.
+function renderChatReasoning() {
+  if (agentById(store.agentId)?.provider !== "OpenAI") return;
+  const level = chatReasoningLevel();
+  if (!level) loadChatReasoning();
+  if (level && level !== "none") {
+    const effort = document.createElement("span");
+    effort.className = "model-effort";
+    effort.textContent = GPT_REASONING_LABELS[level];
+    $("model-name").appendChild(effort);
+    $("model-button").title += " · Réflexion : " + GPT_REASONING_LABELS[level];
+  }
+  const section = document.createElement("div");
+  section.className = "chat-reasoning";
+  const title = document.createElement("strong");
+  title.textContent = "Réflexion";
+  const hint = document.createElement("p");
+  hint.textContent = level ? "Pour tous tes modèles GPT. Plus c’est élevé, plus c’est lent."
+    : chatReasoning.failed === store.session ? "Niveau indisponible. Rouvre ce menu pour réessayer." : "Chargement du niveau…";
+  const levels = document.createElement("div");
+  levels.className = "chat-reasoning-levels";
+  levels.setAttribute("role", "radiogroup");
+  levels.setAttribute("aria-label", "Niveau de réflexion");
+  for (const value of GPT_REASONING_LEVELS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.chatReasoning = value;
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-checked", String(value === level));
+    button.disabled = !level || chatReasoning.saving;
+    button.textContent = GPT_REASONING_LABELS[value];
+    button.addEventListener("click", () => {
+      closeMenus();
+      $("model-button").focus();
+      setChatReasoning(value);
+    });
+    levels.appendChild(button);
+  }
+  section.append(title, hint, levels);
+  $("model-menu").prepend(section);
+}
+
+function setupChatReasoning() {
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = "reflexion.css";
+  document.head.appendChild(link);
+  const originalRender = renderModels;
+  renderModels = function () {
+    originalRender();
+    renderChatReasoning();
+  };
+  $("model-button").addEventListener("click", () => {
+    if (!chatReasoning.failed) return;
+    chatReasoning.failed = "";
+    renderModels();
+  });
 }
 
 function renderReasoningMenu() {

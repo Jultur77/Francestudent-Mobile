@@ -1,0 +1,45 @@
+/* FranceStudent : étapes GitHub dans la discussion. Chargé par js/github.js sur Android. */
+.message.github-hidden,
+.github-trace.is-active + .message > .bubble.pending { display: none; }
+
+.github-trace { padding-block: 4px; }
+.github-trace-title {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 0;
+  color: var(--muted);
+  font-size: .92rem;
+  line-height: 1.4;
+  text-align: left;
+}
+.github-trace-label { min-width: 0; overflow-wrap: anywhere; }
+.github-trace-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.github-trace.is-active .github-trace-title { color: var(--text); }
+.github-trace.is-active .github-trace-dot { width: 12px; height: 12px; background: var(--brand); animation: github-step 1.2s ease-in-out infinite; }
+.github-trace:not(.is-active) .github-trace-title::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: translateY(-2px) rotate(45deg);
+}
+.github-trace.is-expanded:not(.is-active) .github-trace-title::after { transform: translateY(2px) rotate(-135deg); }
+
+.github-trace-list { margin: 0 0 0 3px; padding: 0 0 0 14px; border-left: 2px solid var(--border); list-style: none; }
+.github-trace-list li { display: none; padding: 4px 0; color: var(--muted); font-size: .88rem; line-height: 1.45; overflow-wrap: anywhere; }
+.github-trace-list li.is-write { display: block; color: var(--text); }
+.github-trace.is-expanded .github-trace-list li { display: block; }
+
+/* Demande technique d'une ancienne discussion, repliée. */
+.github-call { margin: 0 0 8px; color: var(--muted); font-size: .92rem; }
+.github-call summary { min-height: 44px; padding: 10px 0; cursor: pointer; overflow-wrap: anywhere; }
+.bubble .github-call pre { max-height: 40vh; margin: 0; overflow: auto; border: 1px solid var(--border); background: #13223b; color: #f2f6ff; }
+.github-call pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@keyframes github-step { 0%, 100% { transform: scale(.6); opacity: .6; } 50% { transform: scale(1); opacity: 1; } }

@@ -18,6 +18,17 @@ on:
       - 'mobile/scripts/**'
       - 'mobile/test-*.cjs'
       - '.github/workflows/build-android.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'mobile/www/**'
+      - 'mobile/android-native/**'
+      - 'mobile/package*.json'
+      - 'mobile/capacitor.config.json'
+      - 'mobile/android-version.json'
+      - 'mobile/scripts/**'
+      - 'mobile/test-*.cjs'
+      - '.github/workflows/build-android.yml'
 permissions:
   contents: read
 jobs:
@@ -39,17 +50,97 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - run: npm ci
-      - run: node test-ide-link.cjs && node test-ide-link-remembered.cjs && node test-android-release.cjs
-      - name: Tous les tests (informatif, bloquant uniquement pour la release)
-        continue-on-error: true
+      - name: Tests de non-régression
         run: npm test
-      - run: node scripts/prepare-android.cjs
+      - name: Parcours Android dans Chromium avec services simulés
+        run: npm run test:ui
+      - run: npm run sync
       - name: Compiler APK de vérification
-        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleDebugAndroidTest assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle-debug.log"; then
+              break
+            fi
+            if [ "$attempt" = 3 ] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$RUNNER_TEMP/gradle-debug.log"; then exit 1; fi
+            echo "Dépôt de dépendances temporairement indisponible. Nouvelle tentative après une pause."
+            sleep "$((30 * attempt))"
+          done
+      - name: Vérifier l’APK debug
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          "$BT/apksigner" verify --verbose "$APK"
+          "$BT/aapt2" dump badging "$APK" > "$RUNNER_TEMP/debug-badging.txt"
+          grep -q "package: name='org.francestudent.chat'" "$RUNNER_TEMP/debug-badging.txt"
+          grep -q 'application-debuggable' "$RUNNER_TEMP/debug-badging.txt"
+          sha256sum "$APK"
+      - name: Tester sur un émulateur Android 15 vierge
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          image="system-images;android-35;default;x86_64"
+          sdkmanager --install emulator "$image"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --name smoke --package "$image" --device pixel_5 --path "$ANDROID_AVD_HOME/smoke.avd"
+          avdmanager list avd
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx smoke
+          adb start-server
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || true' EXIT
+          for attempt in {1..90}; do
+            kill -0 "$emulator_pid" || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            if adb get-state 2>/dev/null | grep -qx device; then break; fi
+            sleep 2
+          done
+          adb get-state | grep -qx device || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          # Une fenêtre système (« System UI ne répond pas », verrouillage) garde le focus
+          # et bloque les dialogues testés. Un plantage de l'application fait toujours échouer les tests.
+          adb shell settings put global hide_error_dialogs 1
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global "$scale" 0
+          done
+          adb shell svc power stayon true
+          adb shell input keyevent 82
+          adb shell wm dismiss-keyguard || true
+          # boot_completed arrive avant la fin réelle du démarrage : attendre l'écran d'accueil, stable.
+          focus=""
+          stable=0
+          for attempt in {1..45}; do
+            focus=$(adb shell dumpsys window 2>/dev/null | grep mCurrentFocus || true)
+            case "$focus" in
+              *[Ll]auncher*) stable=$((stable + 1)) ;;
+              *) stable=0; adb shell input keyevent 3 || true ;;
+            esac
+            if [ "$stable" -ge 5 ]; then break; fi
+            sleep 2
+          done
+          echo "Fenêtre active avant les tests : $focus"
+          cd android
+          if ! ./gradlew :app:connectedDebugAndroidTest --no-daemon; then
+            echo "::group::Diagnostic de l'émulateur"
+            adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' || true
+            adb logcat -d -b events 2>/dev/null | grep -E 'am_anr|am_crash' || true
+            adb logcat -d -b crash 2>/dev/null | tail -60 || true
+            echo "::endgroup::"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: FranceStudent-Android-debug

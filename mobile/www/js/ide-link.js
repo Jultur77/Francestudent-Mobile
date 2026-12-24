@@ -49,7 +49,7 @@ function openFranceIDE() {
   dialog.id = "france-ide"; dialog.className = "file-library france-ide ide-control";
   dialog.setAttribute("aria-labelledby", "ide-control-title");
   dialog.innerHTML = `<header><span class="ide-computer-icon">${franceIDEIcon("computer")}</span><div class="ide-heading"><h2 id="ide-control-title">France IDE</h2><small data-project>Ton espace de travail, à distance</small></div><button type="button" data-close class="ide-icon-button" aria-label="Fermer">${franceIDEIcon("close")}</button></header>
-    <section data-connect><div data-remembered hidden class="ide-remembered-card"><strong>Ordinateur mémorisé</strong><p>Ouvre le même projet dans l’IDE. La reconnexion se fait automatiquement.</p><button type="button" data-reconnect>Retrouver mon ordinateur</button><button type="button" data-forget-local>Oublier cet ordinateur</button></div><div class="ide-connect-hero"><span class="ide-connect-symbol">${franceIDEIcon("computer")}</span><span class="ide-eyebrow">ORDINATEUR + IPHONE</span><h3>Continue là où tu en étais.</h3><p>Retrouve ton agent et ton projet. Envoie une idée, suis les étapes et garde la main sur chaque action.</p><button type="button" data-scan>Scanner le QR code</button><small>Sur l’ordinateur : ouvre ton projet → IDE Link → Activer.</small></div><details class="ide-manual"><summary>Utiliser un lien ou un PIN</summary><form data-pair><label>Lien d’association ou adresse<input type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…trycloudflare.com"></label><label>PIN, pour une adresse sans QR<input data-pin inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6 chiffres"></label><button type="submit">Connecter l’ordinateur</button></form></details></section>
+    <section data-connect><div data-remembered hidden class="ide-remembered-card"><strong>Ordinateur mémorisé</strong><p>Ouvre le même projet dans l’IDE. La reconnexion se fait automatiquement.</p><button type="button" data-reconnect>Retrouver mon ordinateur</button><button type="button" data-forget-local>Oublier cet ordinateur</button></div><div class="ide-connect-hero"><span class="ide-connect-symbol">${franceIDEIcon("computer")}</span><span class="ide-eyebrow">ORDINATEUR + MOBILE</span><h3>Continue là où tu en étais.</h3><p>Retrouve ton agent et ton projet. Envoie une idée, suis les étapes et garde la main sur chaque action.</p><button type="button" data-scan>Scanner le QR code</button><small>Sur l’ordinateur : ouvre ton projet → IDE Link → Activer.</small></div><details class="ide-manual"><summary>Utiliser un lien ou un PIN</summary><form data-pair><label>Lien d’association ou adresse<input type="url" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…trycloudflare.com"></label><label>PIN, pour une adresse sans QR<input data-pin inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6 chiffres"></label><button type="submit">Connecter l’ordinateur</button></form></details></section>
     <section data-control hidden><div class="ide-remote-controls"><button type="button" data-browse>Projets et discussions</button><button type="button" data-model-settings>Modèle et réflexion</button></div><section data-ide-browser hidden><header><strong>Projets et discussions de code</strong><button type="button" data-browser-close>Retour</button></header><p class="ide-tools-note">Lecture seule : les 50 discussions locales les plus récentes au maximum. La conversation active sur l’ordinateur ne change pas.</p><div data-ide-browser-list></div></section><section data-ide-models hidden><header><strong>Modèle et réflexion</strong><button type="button" data-model-close>Fermer</button></header><label>Modèle<select data-ide-model></select></label><label data-ide-reasoning-label>Réflexion<select data-ide-reasoning></select></label><p class="ide-tools-note">La réflexion est enregistrée sur le compte France Student.</p></section><div class="ide-navigation"><div role="tablist" aria-label="Vue de la tâche"><button type="button" role="tab" id="ide-tab-chat" aria-selected="true" aria-controls="ide-chat-panel" tabindex="0" data-tab="chat">Conversation</button><button type="button" role="tab" id="ide-tab-activity" aria-selected="false" aria-controls="ide-activity-panel" tabindex="-1" data-tab="activity">Activité <span data-activity-count>0</span></button></div><button type="button" data-disconnect class="ide-disconnect">Déconnecter</button></div><div data-scroll><details data-plan hidden><summary>Plan de travail</summary><ol></ol></details><div id="ide-chat-panel" role="tabpanel" aria-labelledby="ide-tab-chat" data-messages></div><div id="ide-activity-panel" role="tabpanel" aria-labelledby="ide-tab-activity" data-activity hidden></div></div><div data-pending></div><details data-queue><summary>File d’attente <span data-queue-count>0</span></summary><div></div></details><details data-tools hidden><summary>Outils <span data-tool-count></span></summary><div class="ide-presets" role="group" aria-label="Préréglages des outils"><button type="button" data-preset="code">Coder</button><button type="button" data-preset="explore">Explorer</button><button type="button" data-preset="all">Complet</button></div><div data-tool-options></div><p class="ide-tools-note">Lecture, recherche dans le projet, plan et questions restent disponibles. Le choix s’applique à la prochaine demande et conserve les autorisations de l’IDE.</p></details><form data-compose><div data-attachments></div><textarea aria-label="Consigne pour l’agent" placeholder="Que veux-tu construire ?" rows="2" maxlength="30000" required></textarea><div class="ide-composer-bar"><button type="button" data-attach class="ide-icon-button" aria-label="Joindre des fichiers">${franceIDEIcon("add")}</button><input type="file" multiple data-files hidden><select aria-label="Mode de la demande"><option value="agent">Agent</option><option value="plan">Plan · lecture seule</option></select><button type="button" data-open-tools aria-controls="ide-tools-options" aria-expanded="false">Outils</button><span class="ide-composer-spacer"></span><button type="button" data-interrupt class="ide-icon-button" aria-label="Arrêter la tâche" title="Arrêter la tâche">${franceIDEIcon("stop")}</button><button type="submit" class="ide-send ide-icon-button" aria-label="Envoyer à l’ordinateur" title="Envoyer à l’ordinateur">${franceIDEIcon("send")}</button></div></form></section><p data-status role="status" aria-live="polite"></p>`;
   const composerBar = dialog.querySelector(".ide-composer-bar");
   composerBar.insertBefore(dialog.querySelector("[data-model-settings]"), composerBar.querySelector(".ide-composer-spacer"));
@@ -234,9 +234,9 @@ function setupFranceIDE(dialog) {
     else if (typeof forgetRememberedLink === "function") { try { await forgetRememberedLink(); } catch (error) { rememberFailure = error.message; } }
     if (closed || version !== viewVersion) return;
     franceIDEDraft = ""; franceIDESelectedGroups = null; composerText.value = ""; selectedGroups = [...FRANCE_IDE_PRESETS.code]; catalogSignature = "";
-    franceIDESession = { ...session, token: result.token, remembered, rememberWarning: rememberFailure ? rememberFailure + " La connexion actuelle reste temporaire sur cet iPhone." : "" }; viewVersion++; revision = "";
+    franceIDESession = { ...session, token: result.token, remembered, rememberWarning: rememberFailure ? rememberFailure + " La connexion actuelle reste temporaire sur cet appareil." : "" }; viewVersion++; revision = "";
     address.value = ""; find("[data-pin]").value = ""; showSession(); await refresh(); if (timer === null && !closed && franceIDESession) timer = setTimeout(tick, 1500);
-    if (rememberFailure) display(rememberFailure + " La connexion actuelle reste temporaire sur cet iPhone.");
+    if (rememberFailure) display(rememberFailure + " La connexion actuelle reste temporaire sur cet appareil.");
   }
   pair.onsubmit = async event => { event.preventDefault(); const submit = pair.querySelector('button[type="submit"]'); submit.disabled = true; try { await associate(address.value); } catch (error) { display(error.message); } finally { submit.disabled = false; } };
   find("[data-scan]").onclick = async event => {
@@ -303,7 +303,7 @@ function setupFranceIDE(dialog) {
   find("[data-interrupt]").onclick = () => action("/api/queue", { action: "interrupt" });
   find("[data-disconnect]").onclick = async () => { if (await action("/api/disconnect")) { try { if (typeof forgetRememberedLink === "function") await forgetRememberedLink(); } catch (error) { display(error.message); } franceIDEDraft = ""; franceIDESelectedGroups = null; composerText.value = ""; expire(); display("Appareil déconnecté. Son accès a été révoqué."); } };
   find("[data-reconnect]").onclick = async () => { reconnectAfter = 0; reconnectFailures = 0; await refresh(); if (timer === null && !closed && (franceIDESession || savedComputer())) timer = setTimeout(tick, 15000); };
-  find("[data-forget-local]").onclick = async () => { try { await forgetRememberedLink(); expire(); display("Association retirée du coffre de cet iPhone."); } catch (error) { display(error.message); } };
+  find("[data-forget-local]").onclick = async () => { try { await forgetRememberedLink(); expire(); display("Association retirée du coffre de cet appareil."); } catch (error) { display(error.message); } };
   find("[data-compose]").onsubmit = async event => {
     event.preventDefault(); const form = event.currentTarget, submit = form.querySelector('button[type="submit"]'); submit.disabled = true;
     try {
@@ -336,3 +336,29 @@ function setupFranceIDE(dialog) {
   showSession();
   (async () => { try { if (typeof loadRememberedLink === "function") await loadRememberedLink(); } catch (error) { display(error.message); } if (!closed) { showSession(); tick(); } })();
 }
+
+// This optional module owns its shortcut and cleanup. It is not shipped on Android.
+async function clearCompanionSession() {
+  await forgetRememberedLink();
+  document.getElementById("france-ide")?.close();
+  franceIDESession = null;
+  franceIDEDraft = "";
+  franceIDESelectedGroups = null;
+}
+
+if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", () => {
+  if (window.Capacitor?.getPlatform?.() !== "ios") return;
+  const shortcuts = document.querySelector(".drawer-shortcuts");
+  if (!shortcuts) return;
+  shortcuts.insertAdjacentHTML("beforeend", `
+    <button id="france-ide-open" type="button" aria-haspopup="dialog">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <rect x="2" y="5" width="32" height="26" rx="6" fill="#09857d"/>
+        <path fill="#44c7ac" d="M2 11a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v2H2Z"/>
+        <g fill="#e1fff8"><circle cx="7.5" cy="9" r="1.2"/><circle cx="11.5" cy="9" r="1.2"/></g>
+        <path fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="m12 18-4 3.5 4 3.5m12-7 4 3.5-4 3.5m-4.5-8.5-3 10"/>
+      </svg>
+      <span>France IDE</span>
+    </button>`);
+  document.getElementById("france-ide-open").addEventListener("click", openFranceIDE);
+});

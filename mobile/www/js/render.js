@@ -82,6 +82,10 @@ function showToast(text, isError) {
 }
 
 function renderCodeBlock(code, lang, open, downloads = []) {
+  if (String(lang).toLowerCase() === "github-mcp") {
+    return '<div class="code-block"><div class="code-header">Proposition GitHub</div><pre><code>' +
+      escapeHtml(code) + '</code></pre></div>';
+  }
   const study = typeof renderStudyBlock === 'function' ? renderStudyBlock(code, lang, open) : '';
   if (study) return study;
   const fname = fileNameFromCode(code, lang) || guessFileName(code, lang);
@@ -99,7 +103,7 @@ function renderCodeBlockInner(code, lang) {
 }
 
 const CODE_EXT = { python: 'py', py: 'py', javascript: 'js', js: 'js', typescript: 'ts', ts: 'ts', html: 'html', css: 'css', json: 'json', csv: 'csv', markdown: 'md', md: 'md', java: 'java', c: 'c', cpp: 'cpp', 'c++': 'cpp', csharp: 'cs', cs: 'cs', bash: 'sh', sh: 'sh', shell: 'sh', powershell: 'ps1', sql: 'sql', xml: 'xml', yaml: 'yml', yml: 'yml', php: 'php', ruby: 'rb', go: 'go', rust: 'rs', kotlin: 'kt', swift: 'swift', latex: 'tex', tex: 'tex', txt: 'txt', text: 'txt', pdf: 'pdf', svg: 'svg', pptx: 'pptx', powerpoint: 'pptx' };
-const FILE_MIME = { py: 'text/x-python', js: 'text/javascript', html: 'text/html', css: 'text/css', json: 'application/json', csv: 'text/csv', md: 'text/markdown', pdf: 'application/pdf', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', svg: 'image/svg+xml', xml: 'application/xml', txt: 'text/plain' };
+const FILE_MIME = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', gif:'image/gif', docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', py: 'text/x-python', js: 'text/javascript', html: 'text/html', css: 'text/css', json: 'application/json', csv: 'text/csv', md: 'text/markdown', pdf: 'application/pdf', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', svg: 'image/svg+xml', xml: 'application/xml', txt: 'text/plain' };
 
 function guessFileName(code, lang, block) {
   const ext = CODE_EXT[String(lang || '').trim().toLowerCase()] || 'txt';
@@ -185,7 +189,7 @@ function fileSaverPlugin() {
 
 async function saveFile(name, bytes) {
   const ext = name.split('.').pop().toLowerCase();
-  const mime = FILE_MIME[ext] || 'text/plain';
+  const mime = FILE_MIME[ext] || 'application/octet-stream';
   const plugin = fileSaverPlugin();
   if (plugin) {
     const res = await plugin.save({ name, mime, data: bytesToBase64(bytes) });

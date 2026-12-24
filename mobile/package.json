@@ -7,11 +7,13 @@
     "vendor:powerpoint": "node scripts/copy-powerpoint.cjs",
     "test": "node scripts/run-tests.cjs",
     "sync": "node scripts/prepare-android.cjs",
+    "capacitor:copy:after": "node scripts/android-web.cjs",
     "open": "cap open android",
     "apk": "node scripts/prepare-android.cjs && cd android && gradlew assembleDebug",
     "sync:ios": "cap sync ios",
     "open:ios": "cap open ios",
-    "ipa": "bash scripts/build-iphone.sh"
+    "ipa": "bash scripts/build-iphone.sh",
+    "test:ui": "node scripts/test-android-ui.cjs && node scripts/test-live-ui.cjs && node scripts/test-github-ui.cjs"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^7.0.1",
@@ -22,7 +24,8 @@
     "pptxgenjs": "4.0.1"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.0.0"
+    "@capacitor/cli": "^7.0.0",
+    "playwright-core": "1.62.1"
   },
   "author": "Hecone",
   "license": "ISC"

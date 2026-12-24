@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const context = vm.createContext({ console, Intl, URL, Date, window: { addEventListener() {} }, document: { addEventListener() {} }, store: { conversations: [], agentId: 12 }, makeId: () => 'local', serverTime: value => Date.parse(value) || 0, providerLabel: value => value });
+const context = vm.createContext({ stopRequested:false, console, Intl, URL, Date, window: { addEventListener() {} }, document: { addEventListener() {} }, store: { conversations: [], agentId: 12 }, makeId: () => 'local', serverTime: value => Date.parse(value) || 0, providerLabel: value => value });
 for (const name of ['projects', 'account-activity', 'stream']) vm.runInContext(fs.readFileSync(__dirname + '/www/js/' + name + '.js', 'utf8'), context);
 const json = value => JSON.parse(JSON.stringify(value));
 assert.deepEqual(json(vm.runInContext('projectFormBody("  Révisions  ", "Mon cours")', context)), { name: 'Révisions', customInstructions: 'Mon cours' });
@@ -22,7 +22,6 @@ assert.equal(summary.peak.date, '2026-10-28');
 assert.equal(vm.runInContext('summarizeActivity({}).lifetime', context), null);
 vm.runInContext(`
   syncImageTool = async () => {};
-  syncFileInstructions = async () => {};
   imagePromptPrefix = () => '';
   globalThis.sent = null;
   apiFetch = async (path, opts) => { globalThis.sent = JSON.parse(opts.body); return {ok:false,status:418,text:async()=>''}; };

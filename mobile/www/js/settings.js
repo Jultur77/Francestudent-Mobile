@@ -95,6 +95,7 @@ function settingsImageModelList() {
 }
 
 function applyImageSettingsChange() {
+  store.imageSettingsPending = true;
   store.imageToolSynced = null;
   saveStore();
   if (typeof renderImageModel === "function") renderImageModel();
@@ -169,7 +170,23 @@ function closeSettingsImageModelMenu() {
 // ---------- Utilitaires ----------
 
 async function settingsApi(path, opts = {}) {
-  const res = await apiFetch(path, opts);
+  const mcp = path.startsWith("/mcp/");
+  const controller = mcp ? new AbortController() : null;
+  let timeout;
+  let res;
+  try {
+    res = mcp ? await Promise.race([
+      apiFetch(path, {...opts, signal:controller.signal}),
+      new Promise((_,reject) => {
+        timeout = setTimeout(() => { controller.abort(); reject(new Error("Délai dépassé.")); }, 25000);
+      })
+    ]) : await apiFetch(path, opts);
+  } catch (error) {
+    if (!mcp) throw error;
+    throw new Error(controller.signal.aborted
+      ? "Délai dépassé. Actualise la liste avant de réessayer."
+      : "Serveur indisponible. Vérifie ta connexion puis actualise la liste.");
+  } finally { clearTimeout(timeout); }
   if (!res || typeof res.text !== "function") return res;
   const text = await res.text();
   let data = null;
@@ -177,6 +194,10 @@ async function settingsApi(path, opts = {}) {
     try { data = JSON.parse(text); } catch { data = text; }
   }
   if (!res.ok) {
+    if (mcp) {
+      const known = {400:"Paramètres MCP invalides.",401:"Session ou autorisation expirée. Reconnecte-toi.",403:"Autorisation insuffisante.",404:"Serveur introuvable. Actualise la liste.",409:"Ce serveur est déjà configuré.",422:"Configuration MCP non prise en charge.",429:"Trop de demandes. Réessaie plus tard."};
+      throw new Error(known[res.status] || "Le serveur MCP ne répond pas correctement (HTTP " + res.status + ").");
+    }
     let msg = "";
     if (data && typeof data === "object") {
       const e = data.error;
@@ -190,6 +211,8 @@ async function settingsApi(path, opts = {}) {
     error.status = res.status;
     throw error;
   }
+  if (mcp && (typeof data === "string" || data?.error || data?.success === false || data?.ok === false))
+    throw new Error("Le serveur a refusé la demande ou renvoyé une réponse invalide.");
   return data;
 }
 
@@ -262,15 +285,21 @@ async function settingsBusy(button, busyLabel, task) {
 async function loadMcpServers() {
   if (mcpLoading) return;
   mcpLoading = true;
+  const account = store.session;
   const list = $("mcp-list");
   const refresh = $("mcp-refresh");
   if (!settingsLoaded.mcp) settingsNotice(list, "Chargement des serveurs…");
   refresh.classList.add("spinning");
   try {
     const data = await settingsApi("/mcp/servers");
+    if (account !== store.session) return;
+    if (![data,data?.data,data?.servers].some(Array.isArray)) throw new Error("Format de réponse inattendu.");
+    const servers = settingsItems(data, "servers");
+    if (servers.some(server => !server?.id)) throw new Error("Liste incomplète. Actualise les connexions.");
     settingsLoaded.mcp = true;
-    renderMcpServers(settingsItems(data, "servers"));
+    renderMcpServers(servers);
   } catch (err) {
+    if (account !== store.session) return;
     settingsNotice(list, "Impossible de charger les serveurs MCP : " + err.message, true);
   } finally {
     mcpLoading = false;
@@ -282,7 +311,7 @@ const GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/";
 let githubMcpServer = null;
 
 function isGithubMcp(server) {
-  return /github/i.test(String(server.server_label || "")) || /githubcopilot\.com/i.test(String(server.server_url || ""));
+  return [GITHUB_MCP_URL, GITHUB_MCP_URL.slice(0,-1)].includes(server.server_url);
 }
 
 function renderGithubConnect(items) {
@@ -319,8 +348,8 @@ async function connectGithubMcp() {
       // les variantes, de la plus complète à la plus simple, exactement
       // comme le formulaire manuel.
       const variants = [
-        { server_label: "github", server_url: GITHUB_MCP_URL, require_approval: "never", enabled: true, auth_type: "oauth" },
-        { server_label: "github", server_url: "https://api.githubcopilot.com/mcp", require_approval: "never", enabled: true, auth_type: "oauth" },
+        { server_label: "github", server_url: GITHUB_MCP_URL, require_approval: "always", enabled: true, auth_type: "oauth" },
+        { server_label: "github", server_url: "https://api.githubcopilot.com/mcp", require_approval: "always", enabled: true, auth_type: "oauth" },
         { server_label: "github", server_url: GITHUB_MCP_URL, auth_type: "oauth" },
         { server_label: "github", server_url: GITHUB_MCP_URL }
       ];
@@ -351,7 +380,7 @@ async function connectGithubMcp() {
 }
 
 function renderMcpServers(items) {
-  renderGithubConnect(items);
+  if (!onAndroid()) renderGithubConnect(items);
   const list = $("mcp-list");
   list.replaceChildren();
   if (!items.length) {
@@ -359,6 +388,12 @@ function renderMcpServers(items) {
     return;
   }
   items.forEach(server => list.appendChild(mcpItem(server)));
+}
+
+function mcpTools(value) {
+  if (!Array.isArray(value)) return [];
+  return value.map(tool => typeof tool === "string" ? {name:tool} : tool)
+    .filter(tool => tool && typeof tool.name === "string" && tool.name.trim());
 }
 
 function mcpItem(server) {
@@ -373,7 +408,13 @@ function mcpItem(server) {
   const head = settingsEl("div", "settings-item-head");
   const info = settingsEl("div", "settings-item-info");
   info.append(settingsEl("div", "settings-item-title", label));
-  if (server.server_url) info.append(settingsEl("div", "settings-item-sub", server.server_url));
+  if (server.server_url) {
+    try { info.append(settingsEl("div", "settings-item-sub", new URL(server.server_url).origin)); }
+    catch { info.append(settingsEl("div", "settings-item-sub", "Adresse non valide")); }
+  }
+  const status = settingsEl("p","settings-item-sub",server.enabled === false ? "Désactivé" : "Connexion non testée");
+  status.setAttribute("role","status");
+  info.append(status);
   head.append(info);
   head.append(settingsSwitch(server.enabled !== false, `Activer ${label}`, async (checked, input) => {
     input.disabled = true;
@@ -382,6 +423,8 @@ function mcpItem(server) {
       await settingsApi(`/mcp/servers/${id}`, { method: "POST", body: JSON.stringify({ enabled: checked }) });
       server.enabled = checked;
       item.classList.toggle("disabled", !checked);
+      status.textContent = checked ? "Connexion non testée" : "Désactivé";
+      discover.disabled = !checked;
     } catch (err) {
       input.checked = !checked;
       settingsShowError(error, err.message);
@@ -393,10 +436,10 @@ function mcpItem(server) {
 
   if (server.server_description) item.append(settingsEl("p", "settings-item-desc", server.server_description));
 
-  const tools = Array.isArray(server.available_tools) ? server.available_tools : [];
+  const tools = mcpTools(server.available_tools);
   const badges = settingsEl("div", "settings-badges");
   badges.append(settingsEl("span", "settings-badge", `${tools.length} outil${tools.length > 1 ? "s" : ""}`));
-  if (server.has_authorization) badges.append(settingsEl("span", "settings-badge ok", "Authentifié"));
+  if (server.has_authorization) badges.append(settingsEl("span", "settings-badge ok", "Identifiant enregistré"));
   if (typeof server.oauth_status === "string" && server.oauth_status && server.oauth_status !== "none") {
     badges.append(settingsEl("span", "settings-badge", "OAuth : " + server.oauth_status));
   }
@@ -418,12 +461,59 @@ function mcpItem(server) {
   }
 
   const actions = settingsEl("div", "settings-item-actions");
-  const discover = settingsButton("Actualiser les outils", "", () => {
+  const discover = settingsButton("Tester la connexion", "", () => {
     settingsShowError(error, "");
-    settingsBusy(discover, "Actualisation…", async () => {
-      await settingsApi(`/mcp/servers/${id}/discover`, { method: "POST", body: JSON.stringify({}) });
-      await loadMcpServers();
-    }).catch(err => settingsShowError(error, err.message));
+    settingsBusy(discover, "Test en cours…", async () => {
+      status.textContent = "Connexion en cours…";
+      const result = await settingsApi('/mcp/servers/' + id + '/discover', {method:"POST",body:"{}"});
+      const discovered = mcpTools(result?.available_tools ?? result?.tools ?? result?.data?.available_tools ?? result?.data?.tools ?? (Array.isArray(result) ? result : []));
+      if (!discovered.length) {
+        status.textContent = "Aucun outil confirmé par le test. Actualise la liste.";
+        return;
+      }
+      const updated = mcpItem({...server,available_tools:discovered});
+      updated.querySelector('[role="status"]').textContent = "Découverte réussie · " + discovered.length + (discovered.length === 1 ? " outil" : " outils");
+      item.replaceWith(updated);
+    }).catch(err => {
+      status.textContent = "Connexion non vérifiée";
+      settingsShowError(error, err.message);
+    });
+  });
+  discover.disabled = server.enabled === false;
+  const edit = settingsButton("Modifier", "", () => {
+    if (item.querySelector("form.mcp-update")) return;
+    const form = settingsEl("form","settings-form mcp-update");
+    const title = settingsEl("label","settings-label","Nom du serveur");
+    const field = settingsEl("input","settings-input");
+    field.required = true;
+    field.pattern = "[A-Za-z0-9_\\-]+";
+    field.maxLength = 64;
+    field.value = label;
+    title.append(field);
+    const description = settingsEl("textarea","settings-input");
+    description.setAttribute("aria-label","Description");
+    description.placeholder = "Description";
+    description.maxLength = 1000;
+    description.value = server.server_description || "";
+    const approval = settingsEl("input");
+    approval.type = "checkbox";
+    approval.checked = server.require_approval !== "never";
+    const permission = settingsEl("label","settings-check");
+    permission.append(approval,settingsEl("span","","Confirmer chaque appel"));
+    const save = settingsEl("button","settings-btn primary","Enregistrer");
+    save.type = "submit";
+    form.append(title,description,permission,save,settingsButton("Annuler","",()=>form.remove()));
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const changes = {server_label:field.value,server_description:description.value.trim(),require_approval:approval.checked?"always":"never"};
+      if (!approval.checked && !window.confirm("Autoriser les outils de ce serveur sans confirmation ?")) return;
+      try {
+        await settingsBusy(save,"Enregistrement…",()=>settingsApi("/mcp/servers/"+id,{method:"POST",body:JSON.stringify(changes)}));
+        await loadMcpServers();
+      } catch (err) { settingsShowError(error,err.message); }
+    };
+    item.append(form);
+    field.focus();
   });
   const remove = settingsButton("Supprimer", "danger", () => {
     if (!window.confirm(`Supprimer le serveur MCP « ${label} » ?`)) return;
@@ -433,7 +523,7 @@ function mcpItem(server) {
       await loadMcpServers();
     }).catch(err => settingsShowError(error, err.message));
   });
-  actions.append(discover, remove);
+  actions.append(discover, edit, remove);
   if (server.auth_type === "oauth") {
     const connect = settingsButton("Connecter mon compte", "", () => {
       settingsShowError(error, "");
@@ -492,9 +582,11 @@ async function submitMcpForm(event) {
   if (!/^[a-zA-Z0-9_-]+$/.test(label)) return settingsShowError(errorBox, "Utilise uniquement des lettres, chiffres, underscores et tirets pour le nom.");
   let parsed = null;
   try { parsed = new URL(url); } catch { parsed = null; }
-  if (!parsed || !/^https?:$/.test(parsed.protocol)) {
+  if (!parsed || parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.hash) {
     return settingsShowError(errorBox, "Indique une URL valide commençant par https://.");
   }
+  if (parsed.hostname === "api.githubcopilot.com" && typeof onAndroid === "function" && onAndroid())
+    return settingsShowError(errorBox, "Utilise la carte GitHub. Le jeton GitHub doit rester sur cet appareil.");
   if (mcpStep < 3) return showMcpStep(mcpStep + 1);
   const authType = mcpAuthType();
   let headers = {};
@@ -505,6 +597,11 @@ async function submitMcpForm(event) {
     } catch {
       return settingsShowError(errorBox, 'Les headers doivent être un objet JSON contenant des valeurs texte, par exemple {"X-API-Key":"secret"}.');
     }
+    const names = Object.keys(headers);
+    const forbidden = /^(authorization|host|cookie|set-cookie|content-length|connection|transfer-encoding|proxy-authorization|__proto__|prototype|constructor)$/i;
+    if (/[\x00-\x20\x7f]/.test(token) || names.length > 32 || new Set(names.map(name=>name.toLowerCase())).size !== names.length ||
+        names.some(name => !/^[a-z0-9_-]+$/i.test(name) || forbidden.test(name) || /[\x00-\x1f\x7f]/.test(headers[name])))
+      return settingsShowError(errorBox, "En-tête réservé, en double ou invalide. Saisis le jeton dans le champ Autorisation.");
     if (!token && !Object.keys(headers).length) return settingsShowError(errorBox, "Indique un token ou un header sécurisé, ou choisis Sans authentification.");
   }
   const body = {
@@ -517,6 +614,7 @@ async function submitMcpForm(event) {
   if (description) body.server_description = description;
   if (authType === "bearer" && token) body.authorization = token;
   if (authType === "bearer" && Object.keys(headers).length) body.headers = headers;
+  if (body.require_approval === "never" && !window.confirm("Autoriser les outils de ce serveur sans confirmation ?")) return;
   const submit = $("mcp-submit");
   try {
     mcpSubmitting = true;
@@ -534,6 +632,8 @@ async function submitMcpForm(event) {
   } catch (err) {
     settingsShowError(errorBox, err.message);
   } finally {
+    $("mcp-token").value = "";
+    $("mcp-headers").value = "";
     mcpSubmitting = false;
     $("mcp-back").disabled = false;
   }
@@ -542,7 +642,7 @@ async function submitMcpForm(event) {
 async function startMcpOAuth(id) {
   const data = await settingsApi('/mcp/servers/' + encodeURIComponent(id) + '/oauth/start', { method: "POST", body: "{}" });
   const url = new URL(data.authorization_url);
-  if (!/^https?:$/.test(url.protocol)) throw new Error("URL de connexion invalide.");
+  if (url.protocol !== "https:" || url.username || url.password || !data.state) throw new Error("Adresse ou état de connexion invalide.");
   window.open(url.href, "_blank", "noopener,noreferrer");
   const item = [...$("mcp-list").querySelectorAll("[data-mcp-id]")].find(node => node.dataset.mcpId === String(id));
   if (!item) return;
@@ -741,13 +841,14 @@ function setupSettings() {
   setupProjects();
   document.body.appendChild($("mcp-wizard"));
   $("mcp-refresh").addEventListener("click", loadMcpServers);
-  $("github-connect").addEventListener("click", connectGithubMcp);
+  setupGithub();
   $("account-skills-refresh").addEventListener("click", loadAccountSkills);
   $("account-skills-search").addEventListener("input", renderAccountSkills);
   $("account-skills-import").addEventListener("change", async event => {
     const input = event.currentTarget, file = input.files?.[0]; if (!file) return;
     const list = $("account-skills-list"); input.disabled = true;
     try {
+      await validateSkillFile(file);
       const form = new FormData(); form.append("files", file, /\.md$/i.test(file.name) ? "SKILL.md" : file.name);
       await settingsApi("/skills", {method:"POST", body:form});
       await loadAccountSkills();
@@ -766,11 +867,21 @@ function setupSettings() {
   $("mcp-edit").addEventListener("click", () => { if (!mcpSubmitting) showMcpStep(1); });
   document.querySelectorAll("[data-mcp-step]").forEach(button => button.addEventListener("click", () => { if (!mcpSubmitting) showMcpStep(Number(button.dataset.mcpStep)); }));
 
-  $("logout").addEventListener("click", closeSettings);
+
   document.addEventListener("keydown", settingsKeydown, true);
 }
 
+async function validateSkillFile(file) {
+  if (!/\.(zip|md)$/i.test(file.name)) throw new Error("Choisis un fichier Markdown ou ZIP.");
+  if (!file.size || file.size > 10 * 1024 * 1024) throw new Error("Le fichier doit contenir entre 1 octet et 10 Mo.");
+  const bytes = new Uint8Array(await file.slice(0,512).arrayBuffer());
+  if (/\.zip$/i.test(file.name)) {
+    if (![80,75,3,4].every((v,i)=>bytes[i]===v)) throw new Error("Archive ZIP vide ou illisible.");
+  } else if (bytes.includes(0)) throw new Error("Le fichier Markdown doit contenir du texte.");
+}
+
 let accountSkillsMobile = [];
+let skillsRequest = 0;
 function renderAccountSkills() {
   const list = $("account-skills-list"), query = $("account-skills-search").value.trim().toLocaleLowerCase("fr");
   const filtered = accountSkillsMobile.filter(skill => `${skill.name || skill.id} ${skill.description || ""}`.toLocaleLowerCase("fr").includes(query));
@@ -790,6 +901,7 @@ function renderAccountSkills() {
   }
 }
 async function loadAccountSkills() {
+  const request = ++skillsRequest, session = store.session;
   const list = $("account-skills-list");
   settingsNotice(list, "Chargement des skills du compte…");
   try {
@@ -797,6 +909,7 @@ async function loadAccountSkills() {
     do {
       const query = new URLSearchParams({limit:"100"}); if (after) query.set("after", after);
       const page = await settingsApi("/skills?" + query);
+      if (session !== store.session || request !== skillsRequest) return;
       if (!page || !Array.isArray(page.data)) throw new Error("Réponse de skills invalide.");
       for (const item of page.data) if (item && typeof item.id === "string" && !seen.has(item.id)) { seen.add(item.id); all.push(item); }
       if (!page.has_more) break;
@@ -805,5 +918,5 @@ async function loadAccountSkills() {
       cursors.add(next); after = next;
     } while (true);
     accountSkillsMobile = all; renderAccountSkills();
-  } catch (error) { settingsNotice(list, "Impossible de charger les skills : " + error.message, true); }
+  } catch (error) { if (session === store.session && request === skillsRequest) settingsNotice(list, "Impossible de charger les skills : " + error.message, true); }
 }

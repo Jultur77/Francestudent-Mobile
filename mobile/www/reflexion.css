@@ -1,0 +1,63 @@
+/* Niveau de réflexion dans le menu du modèle, et point animé pendant l'attente.
+   Chargé par js/general-settings.js, après design.css. */
+
+/* ---------- Bouton du modèle : « GPT 6 Luna  Élevé » ---------- */
+#model-name { flex-direction: row; align-items: baseline; gap: 6px; }
+#model-name .model-title { flex: 0 1 auto; min-width: 0; }
+.model-effort { flex: none; color: var(--muted); font-size: .86em; font-weight: 500; white-space: nowrap; }
+
+/* ---------- Choix du niveau, en haut du menu ---------- */
+.chat-reasoning {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
+  margin: -8px -8px 4px;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.chat-reasoning strong { display: block; font-size: .95rem; }
+.chat-reasoning p { margin: 2px 0 10px; color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.chat-reasoning-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.chat-reasoning-levels button {
+  min-width: 0;
+  padding: 6px 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: .86rem;
+  font-weight: 560;
+}
+.chat-reasoning-levels button[aria-checked="true"] { border-color: var(--brand); background: var(--tint); color: var(--brand); }
+.chat-reasoning-levels button:disabled { opacity: .55; }
+@media (max-height: 520px) {
+  .chat-reasoning { position: static; }
+}
+
+/* ---------- Un seul point qui respire pendant la réflexion ---------- */
+.typing-indicator span {
+  width: 14px;
+  height: 14px;
+  background: var(--text);
+  animation: fs-think 1.3s ease-in-out infinite;
+}
+.typing-indicator span:nth-child(n+2) { display: none; }
+
+/* Le même point suit le texte pendant l'écriture. */
+.bubble.streaming > :last-child::after {
+  width: .72em;
+  height: .72em;
+  margin-left: 5px;
+  border-radius: 50%;
+  vertical-align: baseline;
+  animation: fs-think 1.3s ease-in-out infinite;
+}
+
+@keyframes fs-think {
+  0%, 100% { opacity: .55; transform: scale(.7); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-indicator span, .bubble.streaming > :last-child::after { animation: none; }
+}

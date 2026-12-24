@@ -255,8 +255,7 @@ async function shareGeneratedImage(src) {
     const blob = await (await fetch(src)).blob();
     const ext = blob.type === "image/jpeg" ? "jpg" : blob.type === "image/webp" ? "webp" : "png";
     const file = new File([blob], "image-generee." + ext, { type: blob.type || "image/png" });
-    if (navigator.canShare && !navigator.canShare({ files: [file] })) throw new Error("partage non pris en charge");
-    await navigator.share({ files: [file], title: "Image générée" });
+    await shareBlob(file.name, file);
   } catch (error) {
     if (error && error.name === "AbortError") return;
     showToast("Partage impossible : " + (error && error.message ? error.message : error), true);
@@ -321,7 +320,7 @@ function openImageViewer(src) {
     document.body.appendChild(viewer);
     imageViewer = viewer;
   }
-  imageViewer.querySelector('[data-act="share"]').classList.toggle("hidden", typeof navigator.share !== "function");
+  imageViewer.querySelector('[data-act="share"]').classList.toggle("hidden", typeof navigator.share !== "function" && window.Capacitor?.getPlatform?.() !== "android");
   imageViewer.querySelector("img").src = src;
   imageViewer.classList.remove("hidden");
   imageViewer.querySelector('[data-act="close"]').focus();

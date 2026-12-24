@@ -8,14 +8,133 @@ function showLogin(message) {
   error.classList.toggle("hidden", !message);
 }
 
+// Après ces essais rapides, app.js continue de réessayer toutes les 20 secondes.
+const PROFILE_QUICK_RETRIES = [2000, 5000, 10000];
+let profileRetryPending = false;
+let profileRetryInProgress = false;
+let profileFailures = 0;
+let profileNoticeShown = false;
+let profileRetryTimer = null;
+
+// Contenu du jeton d'accès (JWT). Il vient du serveur de connexion et ne sert
+// ici qu'à savoir quel compte est ouvert : c'est l'API qui vérifie sa signature.
+function tokenClaims(token) {
+  try {
+    const part = String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(part), c => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+}
+
+async function loadProfileFromToken() {
+  const session = store.session;
+  try {
+    const claims = tokenClaims(await getAccessToken());
+    const found = typeof claims?.email === "string" ? claims.email.trim() : "";
+    if (!found || session !== store.session) return false;
+    // Garder l'écriture déjà connue : le jeton GitHub du téléphone y est associé.
+    const known = store.profile?.email || "";
+    const same = known.toLowerCase() === found.toLowerCase();
+    const email = same ? known : found;
+    if (!same) store.avatar = "";
+    await selectAccountHistory(email);
+    if (session !== store.session) return false;
+    store.profile = { name: String(claims.name || (same && store.profile.name) || ""), email };
+    saveStore();
+    renderProfile();
+    return true;
+  } catch (error) {
+    console.warn("Identité absente du jeton :", error && error.message);
+    return false;
+  }
+}
+
+// GET /user/me ne figure plus dans la spécification de l'API : l'application
+// restait sans profil malgré une connexion valide. Il ne sert plus que de secours.
+async function loadAccount() {
+  return await loadProfileFromToken() || await loadProfile();
+}
+
+function scheduleProfileRetry() {
+  clearTimeout(profileRetryTimer);
+  const delay = PROFILE_QUICK_RETRIES[profileFailures - 1];
+  if (delay) profileRetryTimer = setTimeout(retryPendingProfile, delay);
+}
+
+// Un profil lent n'empêche pas de discuter : rester silencieux pendant les
+// essais rapides, puis prévenir une seule fois, sans alerte rouge. Si le compte
+// est déjà connu sur ce téléphone, il n'y a rien à signaler.
+function noteProfileFailure() {
+  profileFailures++;
+  if (profileFailures > PROFILE_QUICK_RETRIES.length && !profileNoticeShown && !store.profile?.email) {
+    profileNoticeShown = true;
+    showToast("Ton profil met du temps à charger. Tu peux continuer à discuter.");
+  }
+  scheduleProfileRetry();
+}
+
+async function retryPendingProfile() {
+  if (!profileRetryPending || profileRetryInProgress || !store.session) return;
+  // Ne pas redessiner la discussion pendant une réponse.
+  if (busy) return scheduleProfileRetry();
+  profileRetryInProgress = true;
+  try {
+    if (await loadAccount()) {
+      profileRetryPending = false;
+      profileFailures = 0;
+      clearTimeout(profileRetryTimer);
+      renderHistory();
+      if (!busy) renderMessages();
+      if (profileNoticeShown) showToast("Ton compte est chargé. Tes discussions sont à jour.");
+      profileNoticeShown = false;
+      syncConversationsFromServer();
+      if (onAndroid()) githubAction("refresh");
+    } else if (profileRetryPending) {
+      noteProfileFailure();
+    }
+  } catch (error) {
+    console.warn("Impossible de recharger le profil FranceStudent.", error);
+  } finally {
+    profileRetryInProgress = false;
+  }
+}
+
 async function showApp() {
+  const restoring = Boolean(store.profile?.email);
+  if (restoring) {
+    $("login-screen").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    renderMessages();
+    renderHistory();
+    renderProfile();
+    $("startup-screen")?.remove();
+  }
+
+  // The caller has already obtained a valid API token. A failed profile
+  // lookup must not turn a successful authentication into a login failure.
+  const profileReady = await loadAccount();
+  profileRetryPending = !profileReady;
+  profileFailures = 0;
+  profileNoticeShown = false;
+  clearTimeout(profileRetryTimer);
+  if (!profileReady && !store.profile?.email) {
+    // Do not show the previous account's local conversations while the new
+    // account identity is still unknown. A successful retry selects its own history.
+    await selectUnverifiedAccountHistory();
+  }
+
   $("login-screen").classList.add("hidden");
   $("app").classList.remove("hidden");
-  renderHistory();
-  renderMessages();
+  if (!restoring) { renderHistory(); renderMessages(); }
   updateSendButton();
   renderProfile();
-  const profileReady = await loadProfile();
+  if (!profileReady) noteProfileFailure();
+  if (profileReady && onAndroid()) {
+    githubAction("refresh");
+    await openReplyNotification();
+  }
   syncConversationsFromServer();
   await loadAgents();
   if (profileReady && typeof resumeSavedResponse === 'function') resumeSavedResponse();
@@ -23,6 +142,7 @@ async function showApp() {
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !busy && !$("app").classList.contains("hidden")) {
+    retryPendingProfile();
     syncConversationsFromServer();
   }
 });
@@ -61,6 +181,18 @@ function storeCookies(headers, jar) {
   }
 }
 
+// Cherche le cookie de session sous chacun de ses noms connus. Auth.js découpe
+// les gros cookies en « nom.0 », « nom.1 »… : on les recolle dans l'ordre.
+function sessionFromCookies(jar) {
+  for (const name of SESSION_COOKIES) {
+    if (jar.has(name)) return { name, value: jar.get(name) };
+    let value = "";
+    for (let part = 0; jar.has(name + "." + part); part++) value += jar.get(name + "." + part);
+    if (value) return { name, value };
+  }
+  return null;
+}
+
 function createLoginSession() {
   const http = nativeHttp();
   const jars = new Map();
@@ -71,6 +203,7 @@ function createLoginSession() {
 
   async function request(url, { method = "GET", data, headers = {}, referer } = {}) {
     const target = new URL(url);
+    if (target.protocol !== "https:" || target.username || target.password) throw authError("Adresse de connexion non prise en charge.");
     const jar = jarFor(target.host);
     const cookie = [...jar].map(([name, value]) => name + "=" + value).join("; ");
     let response;
@@ -227,7 +360,7 @@ function pageText(doc) {
 function checkPage(response) {
   const blocked = headerValue(response.headers, "cf-mitigated") === "challenge" ||
     ([403, 429, 503].includes(response.status) && /just a moment|cf-chl|attention required|cloudflare/i.test(response.body));
-  if (blocked) throw authError("Cloudflare bloque la connexion automatique. Utilise le cookie de session.");
+  if (blocked) throw authError("Cloudflare bloque la connexion automatique. Termine la connexion sur le site FranceStudent.");
   if (response.status >= 400) throw authError("La page de connexion a répondu HTTP " + response.status + ".");
 }
 
@@ -244,10 +377,11 @@ async function submitForm(session, form, body, referer, stop) {
   return followRedirects(session, response, stop);
 }
 
+// Renvoie { name, value } : le nom du cookie compte autant que sa valeur.
 async function loginWithPassword(email, password) {
   const session = createLoginSession();
   const jar = session.jarFor(new URL(ORIGIN).host);
-  const stop = () => jar.has(SESSION_COOKIE);
+  const stop = () => Boolean(sessionFromCookies(jar));
 
   const authorizeUrl = await startOAuth(session);
   let response = await followRedirects(session, await session.request(authorizeUrl), stop);
@@ -266,8 +400,10 @@ async function loginWithPassword(email, password) {
         throw authError("Identifiants refusés" + (detail ? " : " + detail : "."));
       }
       if (doc.querySelector(".g-recaptcha, .h-captcha, .cf-turnstile")) {
-        throw authError("La page de connexion demande un captcha. Utilise le cookie de session.");
+        throw authError("La page de connexion demande un captcha. Termine la connexion sur le site FranceStudent.");
       }
+      if (loginForm.form.method !== "POST" || new URL(loginForm.form.action).origin !== new URL(response.url).origin)
+        throw authError("Formulaire de connexion non pris en charge.");
       submitted = true;
       response = await submitForm(session, loginForm.form, buildLoginBody(loginForm, email, password), response.url, stop);
       continue;
@@ -275,7 +411,7 @@ async function loginWithPassword(email, password) {
 
     const text = pageText(doc);
     if (submitted && /double authentification|authentification (?:à|a) deux|two-?factor|\b2fa\b|code de v[ée]rification|authenticator|totp/i.test(text)) {
-      throw authError("Double authentification requise : non prise en charge. Utilise le cookie de session.");
+      throw authError("Double authentification requise : non prise en charge. Termine la connexion sur le site FranceStudent.");
     }
 
     const consent = findConsentForm(forms);
@@ -288,21 +424,33 @@ async function loginWithPassword(email, password) {
     throw authError("Page inattendue pendant la connexion (" + new URL(response.url).host + ", HTTP " + response.status + (title ? ", « " + title + " »" : "") + ").");
   }
 
-  if (!stop()) throw authError("Connexion incomplète : le cookie de session n'a pas été reçu.");
-  return jar.get(SESSION_COOKIE);
+  const found = sessionFromCookies(jar);
+  if (!found) throw authError("Connexion incomplète : le cookie de session n'a pas été reçu.");
+  return found;
 }
 
-async function activateSession(session) {
+async function activateSession(session, cookieName = store.sessionCookie) {
   if (store.session !== session) {
     store.webSearchMode = "open";
     store.customInstructionsManaged = false;
-    store.fileInstrSynced = false;
+    store.imageSettingsPending = false;
+    store.imageToolSynced = null;
+    // Discussions d'un compte jamais identifié : ne pas les donner au suivant.
+    if (historyKey.startsWith(PENDING_HISTORY)) store.conversations = [];
+    if (typeof resetGithub === "function" && onAndroid()) resetGithub();
+    if (typeof streamChat === "function") streamChat.sourceUploads?.clear();
   }
+  store.profile = null;
+  store.avatar = "";
+  currentId = null;
+  profileRetryPending = false;
   store.session = session;
+  store.sessionCookie = SESSION_COOKIES.includes(cookieName) ? cookieName : SESSION_COOKIE;
   auth.accessToken = "";
   auth.expiresAt = 0;
   try {
     await getAccessToken(true);
+    if (onAndroid()) await window.Capacitor.Plugins.SessionVault.save({value: session});
   } catch (error) {
     store.session = "";
     throw error;
@@ -326,7 +474,8 @@ async function login(event) {
   setButtonWaiting(button, true);
   showLogin("");
   try {
-    await activateSession(await loginWithPassword(email, password));
+    const found = await loginWithPassword(email, password);
+    await activateSession(found.value, found.name);
     $("password-input").value = "";
   } catch (error) {
     showLogin(error.message);
@@ -337,14 +486,17 @@ async function login(event) {
 
 async function cookieLogin(event) {
   event.preventDefault();
-  const session = cleanSession($("session-input").value);
+  const raw = $("session-input").value;
+  const session = cleanSession(raw);
   if (!session) return;
+  // Si le nom a été collé avec la valeur (« nom=valeur »), le respecter.
+  const pasted = /^\s*["']?([\w.-]*session-token)=/i.exec(raw);
 
   const button = $("cookie-button");
   setButtonWaiting(button, true);
   showLogin("");
   try {
-    await activateSession(session);
+    await activateSession(session, pasted ? pasted[1] : undefined);
     $("session-input").value = "";
   } catch (error) {
     showLogin(error.message);
@@ -354,15 +506,53 @@ async function cookieLogin(event) {
 }
 
 async function logout() {
-  try { if (typeof forgetRememberedLink === "function") await forgetRememberedLink(); }
-  catch (error) { if (typeof showToast === "function") showToast(error.message); return; }
-  document.getElementById("france-ide")?.close();
-  if (typeof franceIDESession !== "undefined") franceIDESession = null;
-  if (busy) stopGeneration();
+  if (typeof stopDictation === "function") stopDictation();
+  if (busy) {
+    stopGeneration();
+    showToast("Arrêt en cours. Déconnecte-toi une fois la réponse arrêtée.");
+    return;
+  }
+  try {
+    if (onAndroid()) {
+      resetGithub();
+      if (store.completionNotifications) await replyNotifications()?.configureNotifications({enabled:false});
+      store.completionNotifications = false;
+      await window.Capacitor.Plugins.GitHubMcp?.disconnect();
+      await window.Capacitor.Plugins.SessionVault.remove();
+    } else if (typeof clearCompanionSession === "function") {
+      await clearCompanionSession();
+    }
+  } catch (error) {
+    if (typeof showToast === "function") showToast(error.message);
+    return;
+  }
+  await conversationWrite;
+  historyKey = "signed-out";
+  store.conversations = [];
+  store.avatar = "";
+  store.imageModelsCache = [];
+  currentId = null;
+  currentProject = null;
+  accountProjects = [];
+  accountSkillsMobile = [];
+  $("account-skills-list").replaceChildren();
+  $("mcp-list").replaceChildren();
+  agents = [];
+  pendingFiles = [];
+  $("prompt").value = "";
+  $("email-input").value = "";
+  $("password-input").value = "";
+  resetHistoryFilters();
+  renderAttachments();
+  renderHistory();
+  renderMessages();
+  if (typeof streamChat === "function") streamChat.sourceUploads?.clear();
+  closeSettings();
   store.session = "";
   store.profile = null;
+  profileRetryPending = false;
   store.customInstructionsManaged = false;
-  store.fileInstrSynced = false;
+  store.imageSettingsPending = false;
   store.webSearchMode = "open";
   auth.accessToken = "";
   auth.expiresAt = 0;
@@ -371,4 +561,3 @@ async function logout() {
   closeSidebar();
   showLogin("");
 }
-

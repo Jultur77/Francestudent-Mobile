@@ -1,13 +1,15 @@
 "use strict";
 
-const WEB_SEARCH_CARD = '<div class="web-search-card"><span class="sk sk-line"></span><span class="sk sk-line short"></span><span class="sk-row"><span class="sk sk-dot"></span><span class="sk sk-line tiny"></span></span></div>';
-const WEB_SEARCH_HTML = '<div class="web-search-indicator" role="status" aria-live="polite">' +
-  '<div class="web-search-pill"><span class="web-search-globe" aria-hidden="true">' +
-  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>' +
-  '<span class="web-search-spinner"></span></span><span class="web-search-label">Recherche sur le web…</span></div>' +
-  '<div class="web-search-grid" aria-hidden="true">' + WEB_SEARCH_CARD + WEB_SEARCH_CARD + WEB_SEARCH_CARD + WEB_SEARCH_CARD + '</div></div>';
-
 const SOURCES_GLOBE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
+
+// Styles des animations en direct (recherche web, image, mode étudiant), chargés après design.css.
+(function loadLiveStyles() {
+  if (typeof document === "undefined" || !document.head || typeof document.createElement !== "function") return;
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = "live.css";
+  document.head.appendChild(link);
+})();
 
 function sourceLabel(host) {
   const parts = String(host || "").split(".");
@@ -70,70 +72,205 @@ function prefersReducedMotion() {
   return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 
-// Affichage progressif mot par mot : le texte reçu est la cible, on en dévoile une partie croissante.
+// Keep only the newest SSE snapshot. A large burst must not create seconds of typing lag.
 function createTypewriter(onRender) {
-  let target = "";
-  let shown = 0;
-  let timer = null;
-  let finished = false;
-  let resolveDone = null;
-  // L'option Android « Supprimer les animations » active prefers-reduced-motion dans le WebView :
-  // on garde quand même l'affichage mot par mot, qui n'est pas une animation de mouvement.
-  const reduced = false;
-  const advance = (from, words) => {
-    let i = from;
-    for (let w = 0; w < words && i < target.length; w++) {
-      while (i < target.length && /\s/.test(target[i])) i++;
-      while (i < target.length && !/\s/.test(target[i])) i++;
-    }
-    return i;
-  };
-  const done = () => {
-    if (resolveDone) {
-      const resolve = resolveDone;
-      resolveDone = null;
-      resolve();
-    }
-  };
-  const tick = () => {
+  let latest = "", rendered = "", timer = null;
+  const flush = () => {
     timer = null;
-    if (stopRequested && shown < target.length) {
-      shown = target.length;
-      onRender(target);
+    if (latest !== rendered) {
+      rendered = latest;
+      onRender(latest);
     }
-    if (shown >= target.length) {
-      if (finished) done();
-      return;
-    }
-    const backlog = target.length - shown;
-    const words = backlog > 2000 ? 14 : backlog > 800 ? 6 : backlog > 300 ? 3 : backlog > 120 ? 2 : 1;
-    shown = advance(shown, words);
-    onRender(target.slice(0, shown));
-    timer = setTimeout(tick, 30);
+  };
+  const stop = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
   };
   return {
-    push(text) {
-      target = typeof text === "string" ? text : "";
-      if (reduced) {
-        shown = target.length;
-        onRender(target);
-        return;
+    push(value) {
+      latest = String(value || "");
+      if (timer === null) timer = setTimeout(flush, latest.length > 8000 ? 100 : 40);
+    },
+    finish() { stop(); flush(); return Promise.resolve(); },
+    stop
+  };
+}
+
+// ---------- Mise à jour du texte sans tout recréer ----------
+// Recréer toute la bulle à chaque fragment relançait les animations en boucle et
+// effaçait une réponse cochée dans un quiz. On ne remplace que ce qui a changé.
+
+function studyNodeKey(node) {
+  if (!node || node.nodeType !== 1 || !node.classList) return "";
+  if (node.classList.contains("fs-study-loading")) return "load:" + (node.getAttribute("data-kind") || "");
+  if (node.classList.contains("quiz-block")) return "quiz:" + (node.getAttribute("data-quiz") || "");
+  if (node.classList.contains("cards-block")) return "cards:" + (node.getAttribute("data-deck") || "");
+  return "";
+}
+
+function sameAttributes(a, b) {
+  if (a.attributes.length !== b.attributes.length) return false;
+  for (const attribute of Array.from(a.attributes)) {
+    if (b.getAttribute(attribute.name) !== attribute.value) return false;
+  }
+  return true;
+}
+
+// Écran « Création du quiz » conservé : seuls le compteur et la barre changent.
+function syncStudyLoading(current, fresh) {
+  const count = current.querySelector(".fs-study-count");
+  const nextCount = fresh.querySelector(".fs-study-count");
+  if (count && nextCount && count.textContent !== nextCount.textContent) count.textContent = nextCount.textContent;
+  const bar = current.querySelector(".fs-study-bar > span");
+  const nextBar = fresh.querySelector(".fs-study-bar > span");
+  if (bar && nextBar) bar.style.width = nextBar.style.width;
+}
+
+function morphChildren(target, source, depth) {
+  const next = Array.from(source.childNodes);
+  for (let i = 0; i < next.length; i++) {
+    const fresh = next[i];
+    const current = target.childNodes[i];
+    if (!current) {
+      target.appendChild(fresh);
+      continue;
+    }
+    if ((current.nodeType === 3 || current.nodeType === 8) && current.nodeType === fresh.nodeType) {
+      if (current.nodeValue !== fresh.nodeValue) current.nodeValue = fresh.nodeValue;
+      continue;
+    }
+    if (current.nodeType === 1 && fresh.nodeType === 1 && current.nodeName === fresh.nodeName) {
+      const currentKey = studyNodeKey(current);
+      const freshKey = studyNodeKey(fresh);
+      if (currentKey || freshKey) {
+        if (currentKey === freshKey) {
+          if (currentKey.startsWith("load:")) syncStudyLoading(current, fresh);
+          continue;
+        }
+      } else if (depth < 40 && sameAttributes(current, fresh)) {
+        morphChildren(current, fresh, depth + 1);
+        continue;
       }
-      if (!timer) timer = setTimeout(tick, 0);
+    }
+    target.replaceChild(fresh, current);
+  }
+  while (target.childNodes.length > next.length) target.removeChild(target.lastChild);
+}
+
+function patchBubble(bubble, html) {
+  const template = document.createElement("template");
+  if (!("content" in template)) {
+    bubble.innerHTML = html;
+    return;
+  }
+  template.innerHTML = html;
+  morphChildren(bubble, template.content, 0);
+}
+
+// ---------- Étapes réelles du flux (recherche web, création d'image) ----------
+// stream.js ne transmet qu'une partie des événements : on lit aussi leur nom,
+// sans modifier le flux.
+let liveStreamListener = null;
+const LIVE_EVENT_RE = /web_?search|image_generation|partial_image/;
+
+function tapStreamEvent(name, payload) {
+  const text = String(payload || "");
+  const typeMatch = /"type"\s*:\s*"([^"]{1,80})"/.exec(text.slice(0, 400));
+  const kind = (String(name || "") + " " + (typeMatch ? typeMatch[1] : "")).toLowerCase();
+  if (!LIVE_EVENT_RE.test(kind) && kind.indexOf("output_item") < 0) return;
+  let data = null;
+  // Les gros événements (image finale en base64) ne sont pas relus ici, sauf les aperçus partiels.
+  if (text.length < 60000 || kind.indexOf("partial_image") >= 0) {
+    try { data = JSON.parse(text); } catch {}
+  }
+  const item = data && (data.item || data.output_item);
+  const itemType = item && typeof item.type === "string" ? item.type.toLowerCase() : "";
+  const full = kind + " " + itemType;
+  if (LIVE_EVENT_RE.test(full)) liveStreamListener(full, data);
+}
+
+function installStreamTap() {
+  if (installStreamTap.done || typeof createSseParser !== "function") return;
+  const original = createSseParser;
+  createSseParser = function (onEvent) {
+    return original(function (name, payload, eventId) {
+      if (liveStreamListener) {
+        try { tapStreamEvent(name, payload); } catch {}
+      }
+      return onEvent(name, payload, eventId);
+    });
+  };
+  installStreamTap.done = true;
+}
+
+// ---------- Statut « Recherche sur le web » ----------
+function createLiveStatus(bubble, receivedLength) {
+  let el = null;
+  let mark = 0;
+  let query = "";
+  let list = [];
+  let reading = false;
+  let favCount = -1;
+  const paint = () => {
+    if (!el) return;
+    el.classList.toggle("is-reading", reading);
+    el.querySelector(".fs-status-label").textContent = reading ? "Lecture des résultats" : "Recherche sur le web";
+    const n = list.length;
+    el.querySelector(".fs-status-detail").textContent = query
+      ? "« " + query + " »"
+      : n ? n + (n > 1 ? " sites trouvés" : " site trouvé") : "";
+    const shown = Math.min(n, 4);
+    if (favCount !== shown) {
+      favCount = shown;
+      el.querySelector(".fs-status-favs").innerHTML = list.slice(0, 4).map(s => sourceIcon(s.host)).join("");
+    }
+  };
+  const open = () => {
+    if (el || !bubble.parentElement) return;
+    el = document.createElement("div");
+    el.className = "fs-status";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    el.innerHTML = '<span class="fs-status-icon" aria-hidden="true">' + SOURCES_GLOBE_SVG + '<span class="fs-status-ring"></span></span>' +
+      '<span class="fs-status-text"><span class="fs-status-label"></span><span class="fs-status-detail"></span></span>' +
+      '<span class="fs-status-favs"></span>';
+    favCount = -1;
+    mark = receivedLength();
+    if (bubble.classList.contains("pending")) {
+      bubble.before(el);
+      bubble.classList.add("fs-quiet");
+    } else {
+      // Recherche lancée au milieu de la réponse : le statut s'affiche sous le texte déjà écrit.
+      bubble.after(el);
+    }
+    scrollToBottom();
+  };
+  return {
+    searching(q) {
+      open();
+      reading = false;
+      if (q) query = String(q).slice(0, 120);
+      paint();
     },
-    finish() {
-      finished = true;
-      if (reduced || shown >= target.length) return Promise.resolve();
-      return new Promise(resolve => {
-        resolveDone = resolve;
-        if (!timer) timer = setTimeout(tick, 0);
-      });
+    searchDone(q) {
+      open();
+      reading = true;
+      if (q) query = String(q).slice(0, 120);
+      paint();
     },
-    stop() {
-      if (timer) clearTimeout(timer);
-      timer = null;
-      shown = target.length;
-      done();
+    sources(next) {
+      list = Array.isArray(next) ? next : [];
+      paint();
+    },
+    active: () => Boolean(el),
+    textMark: () => mark,
+    hide() {
+      bubble.classList.remove("fs-quiet");
+      if (!el) return;
+      const node = el;
+      el = null;
+      node.classList.add("is-leaving");
+      setTimeout(() => node.remove(), 220);
     }
   };
 }
@@ -161,12 +298,90 @@ async function fetchMessageSources(chatId) {
   return [];
 }
 
-// Animation dédiée à la création d'une image (distincte des points de saisie du texte).
-const IMAGE_GEN_HTML = '<div class="image-gen-loader" role="status" aria-live="polite" aria-label="Création de l\'image en cours">' +
-  '<span class="image-gen-glow" aria-hidden="true"></span>' +
-  '<span class="image-gen-frame" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 9"/></svg></span>' +
-  '<span class="image-gen-label">Création de l\'image<span class="image-gen-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>' +
-  '<span class="image-gen-bar" aria-hidden="true"><span></span></span></div>';
+// ---------- Création d'image avec pourcentage ----------
+// Le serveur n'envoie pas de pourcentage : il est estimé à partir du temps écoulé, de la durée
+// moyenne des dernières images et des étapes réelles du flux. 100 % = image reçue.
+const IMAGE_GEN_HTML =
+  '<span class="fs-imggen-preview" aria-hidden="true"></span>' +
+  '<span class="fs-imggen-shimmer" aria-hidden="true"></span>' +
+  '<span class="fs-imggen-center" role="status" aria-live="polite">' +
+  '<span class="fs-imggen-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 9"/></svg></span>' +
+  '<span class="fs-imggen-label">Création de l\'image</span></span>' +
+  '<span class="fs-imggen-pct" aria-hidden="true">0 %</span>' +
+  '<span class="fs-imggen-track" role="progressbar" aria-label="Progression estimée de l\'image" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></span>';
+
+const IMAGE_TIME_KEY = "fs-image-gen-ms";
+const IMAGE_STAGE_FLOOR = { queued: 3, generating: 10, rendered: 97 };
+
+function expectedImageMs() {
+  let saved = 0;
+  try { saved = Number(localStorage.getItem(IMAGE_TIME_KEY)) || 0; } catch {}
+  return Math.min(180000, Math.max(12000, saved || 40000));
+}
+
+function rememberImageMs(ms) {
+  if (!(ms > 3000 && ms < 600000)) return;
+  try {
+    const old = Number(localStorage.getItem(IMAGE_TIME_KEY)) || ms;
+    localStorage.setItem(IMAGE_TIME_KEY, String(Math.round(old * 0.6 + ms * 0.4)));
+  } catch {}
+}
+
+function imagePlaceholder(bubble) {
+  return bubble && bubble.parentElement ? bubble.parentElement.querySelector(".fs-imggen") : null;
+}
+
+function paintImageProgress(figure) {
+  const p = figure && figure._progress;
+  if (!p) return;
+  const t = (Date.now() - p.start) / p.expected;
+  // Monte vite au début, puis avance très lentement si l'image prend plus de temps que prévu.
+  const estimate = 95 * (1 - Math.exp(-3 * t)) + 4 * (1 - Math.exp(-t / 3));
+  p.value = Math.min(p.done ? 100 : 99, Math.max(p.value, p.floor, estimate));
+  const shown = Math.floor(p.value);
+  if (shown === p.shown) return;
+  p.shown = shown;
+  figure.querySelector(".fs-imggen-pct").textContent = shown + " %";
+  const track = figure.querySelector(".fs-imggen-track");
+  track.setAttribute("aria-valuenow", String(shown));
+  track.querySelector("span").style.width = shown + "%";
+}
+
+function imageProgressStage(bubble, stage, data) {
+  const figure = imagePlaceholder(bubble);
+  if (!figure || !figure._progress) return;
+  const p = figure._progress;
+  if (stage === "partial") {
+    const index = Number(data && data.partial_image_index) || 0;
+    p.floor = Math.max(p.floor, Math.min(92, 45 + index * 20));
+    const b64 = data && typeof data.partial_image_b64 === "string" ? data.partial_image_b64 : "";
+    // Uniquement du base64 : la valeur est placée dans une règle CSS.
+    if (b64.length > 100 && /^[A-Za-z0-9+/=]+$/.test(b64)) {
+      const preview = figure.querySelector(".fs-imggen-preview");
+      preview.style.backgroundImage = 'url("' + rawImageDataUrl(b64) + '")';
+      preview.style.setProperty("--blur", Math.max(4, 22 - index * 8) + "px");
+      figure.classList.add("has-preview");
+    }
+  } else if (IMAGE_STAGE_FLOOR[stage]) {
+    p.floor = Math.max(p.floor, IMAGE_STAGE_FLOOR[stage]);
+  }
+  paintImageProgress(figure);
+}
+
+// Passe la carte à 100 % ; renvoie true si une carte de progression était affichée.
+function finishImageProgress(bubble) {
+  const figure = imagePlaceholder(bubble);
+  if (!figure || !figure._progress) return false;
+  const p = figure._progress;
+  if (!p.done) {
+    p.done = true;
+    p.floor = 100;
+    rememberImageMs(Date.now() - p.start);
+  }
+  paintImageProgress(figure);
+  figure.classList.add("is-done");
+  return true;
+}
 
 function showImageGenPlaceholder(bubble) {
   if (!bubble || !bubble.parentElement) return;
@@ -179,18 +394,29 @@ function showImageGenPlaceholder(bubble) {
   }
   if (box.querySelector(".image-gen-placeholder")) return;
   const placeholder = document.createElement("figure");
-  placeholder.className = "generated-image image-gen-placeholder";
+  placeholder.className = "generated-image image-gen-placeholder fs-imggen";
   placeholder.innerHTML = IMAGE_GEN_HTML;
+  placeholder._progress = { start: Date.now(), expected: expectedImageMs(), floor: 0, value: 0, shown: -1, done: false };
   box.appendChild(placeholder);
+  paintImageProgress(placeholder);
+  placeholder._timer = setInterval(() => {
+    if (!placeholder.isConnected) clearInterval(placeholder._timer);
+    else paintImageProgress(placeholder);
+  }, 200);
   scrollToBottom();
 }
 
-function hideImageGenPlaceholder(bubble) {
+// force = true : retire aussi une carte à 100 % qui attend l'affichage de l'image.
+function hideImageGenPlaceholder(bubble, force = false) {
   if (!bubble || !bubble.parentElement) return;
   const box = bubble.parentElement.querySelector(".generated-images");
   if (!box) return;
   const placeholder = box.querySelector(".image-gen-placeholder");
-  if (placeholder) placeholder.remove();
+  if (placeholder) {
+    if (placeholder.classList.contains("is-done") && !force) return;
+    clearInterval(placeholder._timer);
+    placeholder.remove();
+  }
   if (!box.children.length) box.remove();
 }
 
@@ -203,7 +429,7 @@ function looksLikeImageRequest(text) {
   return verb.test(t) && noun.test(t);
 }
 
-async function runAssistant(conversation, text, images = [], resume = false) {
+async function runAssistant(conversation, text, images = [], resume = false, githubProfile = null) {
   if (resume && conversation.pendingResponse) {
     const index = conversation.pendingResponse.userIndex;
     if (Number.isInteger(index)) conversation.messages = conversation.messages.slice(0,index+1);
@@ -213,10 +439,16 @@ async function runAssistant(conversation, text, images = [], resume = false) {
   saveStore();
   const powerpoint = typeof isPowerPointPrompt === "function" && isPowerPointPrompt(text);
   const bubble = appendMessage("assistant", "");
-  const searching = store.webSearch === true;
-  bubble.innerHTML = searching ? WEB_SEARCH_HTML : TYPING_HTML;
+  bubble.innerHTML = TYPING_HTML;
   bubble.classList.add("pending");
-  if (searching) bubble.classList.add("searching");
+
+  installStreamTap();
+  // Longueur du texte reçu du serveur, pas forcément encore affiché.
+  let receivedLength = 0;
+  const live = createLiveStatus(bubble, () => receivedLength);
+  const searching = store.webSearch === true && store.webSearchMode !== "disabled";
+  if (searching) live.searching("");
+
   // L'animation démarre dès l'envoi : mode Image forcé, ou demande d'image détectée en mode automatique.
   let guessedImage = !powerpoint && store.imageMode !== true && store.imageTool !== false && looksLikeImageRequest(text);
   if ((!powerpoint && store.imageMode === true) || guessedImage) {
@@ -227,9 +459,16 @@ async function runAssistant(conversation, text, images = [], resume = false) {
   busy = true;
   stopRequested = false;
   activeConversation = conversation;
+  $("thread").textContent = "Génération en cours.";
   updateSendButton();
 
   let imageStartSeen = false;
+  const markImageStart = () => {
+    if (conversation.pendingResponse) conversation.pendingResponse.imageStarted = true;
+    imageStartSeen = true;
+    bubble.classList.add("image-generating");
+    showImageGenPlaceholder(bubble);
+  };
   let sources = resume ? conversation.pendingResponse?.sources || [] : [];
   const generatedImages = resume && conversation.pendingResponse?.lastEventId ? [...(conversation.pendingResponse.images || [])] : [];
   if (generatedImages.length) renderGeneratedImages(bubble,generatedImages);
@@ -253,57 +492,82 @@ async function runAssistant(conversation, text, images = [], resume = false) {
     if (wasAll) block.classList.add("all");
   };
 
+  const onLiveEvent = (kind, data) => {
+    if (stopRequested) return;
+    if (/web_?search/.test(kind)) {
+      const item = data && (data.item || data.output_item || data);
+      const action = item && item.action;
+      const query = action && typeof action.query === "string" ? action.query
+        : data && typeof data.query === "string" ? data.query : "";
+      if (/completed|\.done\b/.test(kind)) live.searchDone(query);
+      else live.searching(query);
+      return;
+    }
+    if (/output_item\.done|\.completed/.test(kind)) {
+      imageProgressStage(bubble, "rendered");
+      return;
+    }
+    if (!imagePlaceholder(bubble)) markImageStart();
+    if (/partial_image/.test(kind)) imageProgressStage(bubble, "partial", data);
+    else imageProgressStage(bubble, /generating/.test(kind) ? "generating" : "queued");
+  };
+  liveStreamListener = onLiveEvent;
+
   const typer = createTypewriter(partial => {
     if (bubble.classList.contains("pending") && sources.length) renderSources(false);
     bubble.classList.remove("pending", "searching");
+    // Le statut de recherche disparaît dès que du nouveau texte arrive après lui.
+    if (live.active() && partial.length > live.textMark()) live.hide();
     if (guessedImage && !imageStartSeen) {
       // Fausse alerte : le serveur répond en texte sans lancer d'image.
       guessedImage = false;
       bubble.classList.remove("image-generating");
-      hideImageGenPlaceholder(bubble);
+      hideImageGenPlaceholder(bubble, true);
     }
     bubble.classList.add("streaming");
-    bubble.innerHTML = renderMarkdown(partial, true);
-    scrollToBottom();
+    const box = $("messages");
+    const following = box.scrollHeight - box.clientHeight - box.scrollTop < 96;
+    bubble.classList.toggle("stream-text", partial.length > 8000);
+    if (partial.length > 8000) {
+      // Avoid reparsing the entire long document on every token.
+      if (bubble.childNodes.length !== 1 || bubble.firstChild.nodeType !== Node.TEXT_NODE) bubble.textContent = partial;
+      else bubble.firstChild.data = partial;
+    } else patchBubble(bubble, renderMarkdown(partial, true));
+    if (following) scrollToBottom();
   });
 
   try {
-    const answer = await streamChat(conversation, text, images, partial => typer.push(partial), (event, data) => {
-      if (event === "web_search" && bubble.classList.contains("pending") && !bubble.classList.contains("searching") && !sources.length) {
-        bubble.classList.add("searching");
- bubble.innerHTML = WEB_SEARCH_HTML;
-        scrollToBottom();
-      }
-      if (event === "image_start") {
-        if(conversation.pendingResponse)conversation.pendingResponse.imageStarted=true;
-        imageStartSeen = true;
-        bubble.classList.add("image-generating");
-        showImageGenPlaceholder(bubble);
-      }
+    const answer = await streamChat(conversation, text, images, partial => {
+      receivedLength = typeof partial === "string" ? partial.length : 0;
+      typer.push(partial);
+    }, (event, data) => {
+      if (event === "web_search" && !live.active() && !sources.length) live.searching("");
+      if (event === "image_start") markImageStart();
       if (event === "image" && data) {
         if(generatedImages.some(image=>generatedImageKey(image)===generatedImageKey(data)))return;
         generatedImages.push(data);
         if(conversation.pendingResponse)conversation.pendingResponse.images=generatedImages.filter(image=>image.id || image.url || image.data?.length<1500000);
-        hideImageGenPlaceholder(bubble);
         bubble.classList.remove("image-generating");
-        renderGeneratedImages(bubble, [data]);
+        const show = () => {
+          hideImageGenPlaceholder(bubble, true);
+          renderGeneratedImages(bubble, [data]);
+        };
+        // Laisser voir « 100 % » un court instant avant d'afficher l'image.
+        if (finishImageProgress(bubble)) setTimeout(show, 380);
+        else show();
       }
       if (event === "sources" && Array.isArray(data)) {
- sources = data;
+        sources = data;
         if(conversation.pendingResponse)conversation.pendingResponse.sources=data;
-        const stillSearching = bubble.classList.contains("pending");
- renderSources(stillSearching);
-        if (stillSearching && bubble.classList.contains("searching")) {
-          // Les cartes réelles remplacent le squelette ; la bulle garde l'indicateur de saisie.
-          bubble.classList.remove("searching");
-   bubble.innerHTML = TYPING_HTML;
-        }
-        scrollToBottom();
+        // Pendant l'attente, les sites s'affichent dans le statut ; le bloc complet arrive avec le texte.
+        if (bubble.classList.contains("pending")) live.sources(sources);
+        else renderSources(false);
       }
     }, resume);
     if (stopRequested) typer.stop();
     else await typer.finish();
-    bubble.classList.remove("pending", "streaming", "searching", "image-generating");
+    live.hide();
+    bubble.classList.remove("pending", "streaming", "stream-text", "searching", "image-generating");
     hideImageGenPlaceholder(bubble);
     if (!sources.length && searching && !stopRequested) {
       const found = await fetchMessageSources(conversation.chatId);
@@ -312,13 +576,13 @@ async function runAssistant(conversation, text, images = [], resume = false) {
     renderSources(false);
     let emptyText = "*Réponse vide.*";
     if (!answer && !generatedImages.length && !stopRequested) {
-      // Diagnostic : liste des événements reçus du serveur (voir stream.js).
-      const log = typeof window !== "undefined" && Array.isArray(window.__lastStreamLog) ? window.__lastStreamLog.join(" → ").replace(/`/g, "'").slice(-1500) : "";
-      emptyText = store.imageMode === true ? "*Aucune image reçue du serveur.*" : "*Réponse vide.*";
-      if (log) emptyText += "\n\nÉvénements reçus : `" + log + "`";
+      emptyText = store.imageMode === true ? "*Aucune image reçue. Réessaie avec un autre modèle.*" : "*Aucune réponse reçue. Réessaie dans un instant.*";
     }
     const content = answer || (generatedImages.length ? "" : stopRequested ? "*Génération arrêtée.*" : emptyText);
-    bubble.innerHTML = renderMarkdown(content);
+    const box = $("messages");
+    const following = box.scrollHeight - box.clientHeight - box.scrollTop < 96;
+    patchBubble(bubble, renderMarkdown(content));
+    if (githubProfile && !stopRequested) offerGithubAction(bubble, conversation, content, githubProfile);
     bubble.classList.toggle("image-only", !content && generatedImages.length > 0);
     const message = { role: "assistant", content };
     if (sources.length) message.sources = sources;
@@ -332,14 +596,21 @@ async function runAssistant(conversation, text, images = [], resume = false) {
     delete conversation.pendingResponse;
     if (typeof indexConversationFiles === 'function') indexConversationFiles(conversation,generatedImages).catch(console.warn);
     if (currentId === conversation.id) addMessageActions(bubble.parentElement, message, conversation.messages.length - 1);
+    if (following) scrollToBottom();
+    if (!stopRequested && (answer || generatedImages.length) && store.completionNotifications && onAndroid()) {
+      replyNotifications()?.complete({id:conversation.id}).catch(() => {
+        $("completion-notifications-status").textContent = "Vérifie les autorisations de notification Android.";
+      });
+    }
   } catch (error) {
     if (stopRequested || error.auth || error.localPlugin || error.fromStream || (error.status && ![404,409,410].includes(error.status))) delete conversation.pendingResponse;
     else if (conversation.pendingResponse) conversation.pendingResponse.state = 'interrupted';
     typer.stop();
+    live.hide();
     if (error.partialOutput) {
-      bubble.classList.remove('pending','streaming','searching','image-generating');
-      hideImageGenPlaceholder(bubble);
-      bubble.innerHTML = renderMarkdown(error.partialOutput);
+      bubble.classList.remove('pending','streaming','stream-text','searching','image-generating');
+      hideImageGenPlaceholder(bubble, true);
+      patchBubble(bubble, renderMarkdown(error.partialOutput));
       conversation.messages.push({role:'assistant',content:error.partialOutput});
     } else bubble.parentElement.remove();
     const message = { role: "error", content: friendlyError(error) };
@@ -353,6 +624,8 @@ async function runAssistant(conversation, text, images = [], resume = false) {
       showLogin(error.message);
     }
   } finally {
+    if (liveStreamListener === onLiveEvent) liveStreamListener = null;
+    $("thread").textContent = stopRequested ? "Génération arrêtée." : "Réponse terminée.";
     busy = false;
     stopRequested = false;
     activeConversation = null;
@@ -360,7 +633,6 @@ async function runAssistant(conversation, text, images = [], resume = false) {
     saveStore();
     renderHistory();
     updateSendButton();
-    scrollToBottom();
   }
 }
 
@@ -373,6 +645,7 @@ function openSidebar() {
 }
 
 function closeSidebar() {
+  if (document.activeElement === $("search-input")) document.activeElement.blur();
   $("sidebar").classList.remove("open");
   $("overlay").classList.add("hidden");
   $("menu-toggle").setAttribute("aria-expanded", "false");
@@ -463,6 +736,6 @@ function setupSidebarGestures() {
   }, true);
   window.addEventListener("resize", () => {
     if (gesture && window.innerWidth !== gesture.viewportWidth) finish(true);
+    if (window.innerWidth > 768 && sidebar.classList.contains("open")) closeSidebar();
   });
 }
-
