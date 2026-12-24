@@ -7,12 +7,19 @@ import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.junit.Assert.*;
 
 import android.content.Context;
+import android.os.Build;
 import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -34,6 +41,34 @@ public class AndroidSmokeTest {
             SystemClock.sleep(300);
         }
         fail("WebView did not reach expected state: " + expression);
+    }
+
+    /** Simulates the system announcing a keyboard, then returns the space left under the page. */
+    private static int bottomMarginWithKeyboard(View webView, int keyboardHeight) {
+        ViewCompat.dispatchApplyWindowInsets(webView, new WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, 50, 0, 60))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardHeight))
+            .build());
+        return ((ViewGroup.MarginLayoutParams) webView.getLayoutParams()).bottomMargin;
+    }
+
+    @Test public void keepsTheMessageFieldAboveTheKeyboard() throws Exception {
+        Assume.assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM);
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
+            evaluate(app, "$('login-screen').classList.add('hidden'); $('app').classList.remove('hidden');" +
+                "window.fullHeight = innerHeight; true");
+            app.onActivity(activity -> {
+                View webView = activity.getBridge().getWebView();
+                int keyboard = webView.getHeight() / 2;
+                assertEquals("Room for the keyboard", keyboard, bottomMarginWithKeyboard(webView, keyboard));
+            });
+            waitFor(app, "innerHeight < fullHeight * 0.7 && $('prompt').getBoundingClientRect().height > 0 " +
+                "&& $('prompt').getBoundingClientRect().bottom <= innerHeight");
+            app.onActivity(activity -> assertEquals("Only the navigation bar once closed", 60,
+                bottomMarginWithKeyboard(activity.getBridge().getWebView(), 0)));
+            waitFor(app, "innerHeight > fullHeight * 0.9");
+        }
     }
 
     @Test public void opensLoginAndForgetsTheOldGithubToken() throws Exception {
