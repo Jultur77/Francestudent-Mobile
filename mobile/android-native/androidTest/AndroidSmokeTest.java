@@ -43,12 +43,7 @@ public class AndroidSmokeTest {
         fail("WebView did not reach expected state: " + expression);
     }
 
-    /** Simulates the system announcing a keyboard, then returns the space left under the page. */
-    private static int bottomMarginWithKeyboard(View webView, int keyboardHeight) {
-        ViewCompat.dispatchApplyWindowInsets(webView, new WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, 50, 0, 60))
-            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardHeight))
-            .build());
+    private static int bottomMargin(View webView) {
         return ((ViewGroup.MarginLayoutParams) webView.getLayoutParams()).bottomMargin;
     }
 
@@ -58,16 +53,31 @@ public class AndroidSmokeTest {
             waitFor(app, "document.querySelector('#login-screen:not(.hidden)') && !document.getElementById('startup-screen')");
             evaluate(app, "$('login-screen').classList.add('hidden'); $('app').classList.remove('hidden');" +
                 "window.fullHeight = innerHeight; true");
+            int[] closedMargin = new int[1];
+            int[] keyboard = new int[1];
+            // WebView asks for fresh insets whenever its size changes. Add the simulated keyboard
+            // to every dispatch, as the system does while a real one is open.
             app.onActivity(activity -> {
                 View webView = activity.getBridge().getWebView();
-                int keyboard = webView.getHeight() / 2;
-                assertEquals("Room for the keyboard", keyboard, bottomMarginWithKeyboard(webView, keyboard));
+                closedMargin[0] = bottomMargin(webView);
+                keyboard[0] = webView.getHeight() / 2;
+                ViewCompat.setOnApplyWindowInsetsListener((View) webView.getParent(), (view, insets) ->
+                    new WindowInsetsCompat.Builder(insets)
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard[0]))
+                        .build());
+                ViewCompat.requestApplyInsets(webView);
             });
             waitFor(app, "innerHeight < fullHeight * 0.7 && $('prompt').getBoundingClientRect().height > 0 " +
                 "&& $('prompt').getBoundingClientRect().bottom <= innerHeight");
-            app.onActivity(activity -> assertEquals("Only the navigation bar once closed", 60,
-                bottomMarginWithKeyboard(activity.getBridge().getWebView(), 0)));
+            app.onActivity(activity -> {
+                View webView = activity.getBridge().getWebView();
+                assertEquals("Room for the keyboard", keyboard[0], bottomMargin(webView));
+                ViewCompat.setOnApplyWindowInsetsListener((View) webView.getParent(), null);
+                ViewCompat.requestApplyInsets(webView);
+            });
             waitFor(app, "innerHeight > fullHeight * 0.9");
+            app.onActivity(activity -> assertEquals("Original margin once closed", closedMargin[0],
+                bottomMargin(activity.getBridge().getWebView())));
         }
     }
 
