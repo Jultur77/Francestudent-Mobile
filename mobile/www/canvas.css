@@ -13,12 +13,15 @@
   color: var(--text);
   outline: none;
 }
-body > .app-toast { z-index: 10050; }
+/* Le message temporaire passe au-dessus du canvas sans bloquer les boutons qu'il recouvre. */
+body > .app-toast { z-index: 10050; pointer-events: none; }
 
 .canvas-top { flex: none; padding: 6px 8px 0; }
 .canvas-head, .canvas-bar, .canvas-tools { display: flex; align-items: center; min-width: 0; }
 .canvas-head { gap: 2px; }
 .canvas-bar { justify-content: space-between; gap: 6px; margin-top: 4px; }
+/* Les boutons gardent leur place : sur un écran étroit, seuls les onglets se resserrent. */
+.canvas-tools { flex: none; }
 .canvas-name { flex: 1; min-width: 0; padding: 0 6px; }
 .canvas-name strong, .canvas-name span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .canvas-name strong { font-size: 1.02rem; font-weight: 680; line-height: 1.3; letter-spacing: -.02em; }
@@ -42,6 +45,9 @@ body > .app-toast { z-index: 10050; }
 .canvas-tabs button { flex: 1; min-width: 0; min-height: 44px; padding: 0 6px; border-radius: 11px; color: var(--muted); font-size: .9rem; font-weight: 620; }
 .canvas-tabs button[aria-selected="true"] { background: var(--surface); color: var(--brand); box-shadow: var(--shadow-1); }
 .canvas-tabs button:disabled { opacity: .45; }
+@media (max-width: 359px) {
+  .canvas-tabs button { padding: 0 2px; }
+}
 
 .canvas-view { position: relative; flex: 1; min-height: 0; margin: 8px; overflow: hidden; border: 1px solid var(--border); border-radius: 16px; background: #fff; }
 #canvas-preview, #canvas-code { position: absolute; inset: 0; }
