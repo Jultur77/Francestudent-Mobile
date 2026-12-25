@@ -1,0 +1,36 @@
+/* FranceStudent : longs textes joints en fichier. Chargé par js/pastes.js sur Android. */
+.attachments .attachment-chip.long-text {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  max-width: 420px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--bg);
+}
+.long-text .attachment-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--brand);
+}
+.long-text .attachment-name { color: var(--text); font-size: .92rem; font-weight: 640; }
+.long-text .attachment-remove { width: 44px; height: 44px; background: none; color: var(--muted); font-size: 1.3rem; }
+.long-text-detail { font-size: .78rem; line-height: 1.35; opacity: .8; }
+.long-text .long-text-detail { color: var(--muted); opacity: 1; }
+.long-text-restore {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--brand);
+  font-size: .86rem;
+  font-weight: 620;
+}

@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const ANDROID_SCRIPTS = ["js/canvas.js", "js/thinking.js"].map(src => '<script src="' + src + '"></script>').join("\n");
+const ANDROID_SCRIPTS = ["js/canvas.js", "js/thinking.js", "js/pastes.js"].map(src => '<script src="' + src + '"></script>').join("\n");
 
 // Both clients share www/. Only change the generated Android copy.
 function androidIndex(html) {
