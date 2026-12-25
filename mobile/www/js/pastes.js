@@ -86,17 +86,35 @@ function setupLongTextInput() {
     event.preventDefault();
     joined(text);
   });
-  // Certains claviers Android insèrent leur presse-papiers sans événement « paste ».
-  let before = null;
-  prompt.addEventListener("beforeinput", () => { before = prompt.value; });
+
+  // Certains claviers Android insèrent leur presse-papiers sans événement « paste », parfois
+  // ligne par ligne : on compare le champ avant et après toute la rafale, pas à chaque morceau.
+  let known = prompt.value;
+  let timer = 0;
+  // Un texte écrit par l'application (dictée, « Remettre dans le message ») n'est pas un collage.
+  const native = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(prompt), "value");
+  Object.defineProperty(prompt, "value", {
+    configurable:true,
+    enumerable:true,
+    get() { return native.get.call(this); },
+    set(text) {
+      native.set.call(this, text);
+      known = native.get.call(this);
+    }
+  });
   prompt.addEventListener("input", () => {
-    const old = before;
-    before = null;
-    if (old === null || prompt.value.length - old.length <= LONG_TEXT_MIN) return;
-    const {text, rest} = insertedText(old, prompt.value);
-    if (!text.trim()) return;
-    prompt.value = rest;
-    joined(text);
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = 0;
+      const old = known;
+      const now = prompt.value;
+      known = now;
+      if (now.length - old.length <= LONG_TEXT_MIN) return;
+      const {text, rest} = insertedText(old, now);
+      if (!text.trim()) return;
+      prompt.value = rest;
+      joined(text);
+    }, 0);
   });
 }
 

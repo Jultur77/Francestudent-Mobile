@@ -69,6 +69,7 @@ async function scenario(browser, colorScheme) {
     await page.locator("#send").click();
     await page.waitForFunction(() => !busy);
   };
+  const settle = () => page.evaluate(() => new Promise(resolve => setTimeout(resolve, 30)));
   const server = () => page.evaluate(() => window.server);
   const card = page.locator("#attachments .long-text");
 
@@ -93,15 +94,23 @@ async function scenario(browser, colorScheme) {
   assert.equal(await page.evaluate(() => handleAndroidBack()), true);
   assert.equal(await page.locator(".document-preview").count(), 0);
 
-  // Remis dans le message, puis envoyé tel quel : il repart en fichier.
+  // Remis dans le message : il y reste, même si on le modifie, puis repart en fichier à l'envoi.
   await card.locator(".long-text-restore").click();
   assert.equal(await card.count(), 0);
   assert.equal(await page.inputValue("#prompt"), LONG);
+  await page.evaluate(() => {
+    const prompt = $("prompt");
+    prompt.setRangeText("!", prompt.value.length, prompt.value.length, "end");
+    prompt.dispatchEvent(new InputEvent("input", {bubbles:true}));
+  });
+  await settle();
+  assert.equal(await card.count(), 0, "Modifier le texte remis ne le transforme pas en fichier");
+  assert.equal(await page.inputValue("#prompt"), LONG + "!");
   await send();
   let state = await server();
   assert.equal(state.uploads.length, 1);
   assert.equal(state.uploads[0].name, "texte-long.txt");
-  assert.equal(state.uploads[0].text, LONG, "Le texte complet est envoyé");
+  assert.equal(state.uploads[0].text, LONG + "!", "Le texte complet est envoyé");
   assert.deepEqual(state.messages[0].files, ["file_1"]);
   assert.match(state.messages[0].initialContent, /Mon message .*texte-long\.txt/);
   assert.doesNotMatch(state.messages[0].initialContent, /Ligne 10 /, "Le long texte n'est pas recopié dans le message");
@@ -112,15 +121,30 @@ async function scenario(browser, colorScheme) {
   assert.match(await page.evaluate(() => currentConversation().title), /^Ligne 0 du très long texte/);
 
   // Presse-papiers d'un clavier Android : pas d'événement « paste », la question reste.
-  await page.fill("#prompt", "Résume ce texte : ");
-  await page.evaluate(value => {
-    const prompt = $("prompt");
-    prompt.focus();
-    prompt.setSelectionRange(prompt.value.length, prompt.value.length);
-    document.execCommand("insertText", false, value);
-  }, LONG);
-  await card.waitFor();
-  assert.equal(await page.inputValue("#prompt"), "Résume ce texte : ");
+  const keyboards = {
+    "saisie du clavier": () => page.keyboard.insertText(LONG),
+    "commande d'insertion": () => page.evaluate(value => { document.execCommand("insertText", false, value); }, LONG),
+    "ligne par ligne": () => page.evaluate(value => {
+      const prompt = $("prompt");
+      for (const part of value.split(/(?<=\n)/)) {
+        prompt.setRangeText(part, prompt.value.length, prompt.value.length, "end");
+        prompt.dispatchEvent(new InputEvent("input", {bubbles:true}));
+      }
+    }, LONG)
+  };
+  for (const [name, insert] of Object.entries(keyboards)) {
+    if (await card.count()) await card.locator(".attachment-remove").click();
+    await page.fill("#prompt", "Résume ce texte : ");
+    await settle();
+    await insert();
+    await card.waitFor().catch(async () => {
+      const length = (await page.inputValue("#prompt")).length;
+      throw new Error("Long texte non détecté (" + name + "), " + length + " caractères dans le champ");
+    });
+    assert.equal(await card.count(), 1, name);
+    assert.equal(await page.inputValue("#prompt"), "Résume ce texte : ", name);
+    assert.equal(await page.evaluate(() => pendingFiles[0].data), LONG, name);
+  }
   await send();
   state = await server();
   assert.equal(state.uploads[1].text, LONG);
