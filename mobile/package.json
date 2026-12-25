@@ -13,7 +13,7 @@
     "sync:ios": "cap sync ios",
     "open:ios": "cap open ios",
     "ipa": "bash scripts/build-iphone.sh",
-    "test:ui": "node scripts/test-android-ui.cjs && node scripts/test-live-ui.cjs && node scripts/test-github-ui.cjs && node scripts/test-canvas-ui.cjs"
+    "test:ui": "node scripts/test-android-ui.cjs && node scripts/test-live-ui.cjs && node scripts/test-github-ui.cjs && node scripts/test-canvas-ui.cjs && node scripts/test-thinking-ui.cjs"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^7.0.1",
